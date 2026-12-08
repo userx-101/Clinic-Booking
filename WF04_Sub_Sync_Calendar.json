@@ -1,0 +1,458 @@
+{
+  "name": "WF04_Sub_Sync_Calendar",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "bb429e31-a121-4ce4-994a-d035a7601217",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select a.appointment_id, a.status, a.start_at, a.end_at, a.google_event_id, a.calendar_sync_attempts,\n       d.specialty, d.google_calendar_id\nfrom appointments a join doctors d on d.doctor_id = a.doctor_id\nwhere a.appointment_id = $1::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $json.appointment_id ] }}"
+        }
+      },
+      "id": "80c02bd1-38bf-405b-af78-389657d349ff",
+      "name": "Get Sync Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        220,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $input.first().json;\nif (!a.appointment_id) {\n  return [{ json: { op: 'skip', appointment_id: $('Start').first().json.appointment_id } }];\n}\nlet op = 'noop';\nif (!a.google_calendar_id) op = 'skip';\nelse if (a.status === 'confirmed') op = a.google_event_id ? 'update' : 'create';\nelse if (a.status === 'cancelled') op = a.google_event_id ? 'delete' : 'noop';\n\nconst iso = v => DateTime.fromJSDate(new Date(v)).setZone('Africa/Cairo').toISO({ suppressMilliseconds: true });\n\n// summary without patient name (calendar is a display copy only)\nreturn [{ json: { ...a, op, start_iso: iso(a.start_at), end_iso: iso(a.end_at),\n  summary: `Appointment #${a.appointment_id} - ${a.specialty}` } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "6abf0164-5697-4d3c-b1e2-fec2b6e68b3b",
+      "name": "Build Calendar Op",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c5d3f0e4-0da2-4868-ab94-0c83a5690c62",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "create"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3b8bc999-b7f0-47f2-9e98-34a3a7f4b5ee",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "40908289-d586-4a9a-b33b-392b1ccfbc70",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "delete",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "delete"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5c23e3b2-4e46-4677-aa0b-024e36e1fd69",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "noop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "noop"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "skip"
+        }
+      },
+      "id": "30a98883-0f26-46e2-941d-c5acb67c024f",
+      "name": "Which Operation?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "value": "={{ $json.google_calendar_id }}",
+          "mode": "id"
+        },
+        "start": "={{ $json.start_iso }}",
+        "end": "={{ $json.end_iso }}",
+        "additionalFields": {
+          "summary": "={{ $json.summary }}"
+        }
+      },
+      "id": "b90620a3-ede0-428b-a0d3-43b900d830c8",
+      "name": "Create Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        920,
+        100
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "name": "Clinic Google Calendar"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "={{ $json.google_calendar_id }}",
+          "mode": "id"
+        },
+        "eventId": "={{ $json.google_event_id }}",
+        "updateFields": {
+          "start": "={{ $json.start_iso }}",
+          "end": "={{ $json.end_iso }}",
+          "summary": "={{ $json.summary }}"
+        }
+      },
+      "id": "5846ffcc-4cc4-4000-8269-4e15920117f8",
+      "name": "Update Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        920,
+        280
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "name": "Clinic Google Calendar"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "={{ $json.google_calendar_id }}",
+          "mode": "id"
+        },
+        "eventId": "={{ $json.google_event_id }}",
+        "options": {}
+      },
+      "id": "eed54774-4d67-4561-ae69-145f78e9bb7c",
+      "name": "Delete Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        920,
+        460
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "name": "Clinic Google Calendar"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update appointments set calendar_sync_status = 'synced',\n  google_event_id = coalesce($2::text, google_event_id), updated_at = now()\nwhere appointment_id = $1::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Calendar Op').first().json.appointment_id, $json.id ?? null ] }}"
+        }
+      },
+      "id": "c1cbda42-14b9-4e8f-81ac-82edcbee9cb3",
+      "name": "Mark Synced",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        280
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update appointments set calendar_sync_status = 'skipped', updated_at = now()\nwhere appointment_id = $1::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Calendar Op').first().json.appointment_id ] }}"
+        }
+      },
+      "id": "3e644d34-6769-4465-a011-a6b8b86add4c",
+      "name": "Mark Skipped",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        560
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update appointments set calendar_sync_status = 'failed',\n  calendar_sync_attempts = calendar_sync_attempts + 1, updated_at = now()\nwhere appointment_id = $1::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Calendar Op').first().json.appointment_id ] }}"
+        }
+      },
+      "id": "d0dc217c-e94e-405c-bdf2-52dbd5a4568b",
+      "name": "Mark Sync Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        760
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Get Sync Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sync Context": {
+      "main": [
+        [
+          {
+            "node": "Build Calendar Op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Calendar Op": {
+      "main": [
+        [
+          {
+            "node": "Which Operation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Operation?": {
+      "main": [
+        [
+          {
+            "node": "Create Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Synced",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Event": {
+      "main": [
+        [
+          {
+            "node": "Mark Synced",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Sync Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Event": {
+      "main": [
+        [
+          {
+            "node": "Mark Synced",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Sync Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Event": {
+      "main": [
+        [
+          {
+            "node": "Mark Synced",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Sync Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "active": false
+}

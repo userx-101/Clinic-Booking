@@ -1,0 +1,612 @@
+{
+  "name": "WF04_Appointment_Management",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "89caa455-d061-41e0-a112-8bf4b92e68cf",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const i = $input.first().json;\nconst ACTIONS = ['book', 'reschedule', 'cancel'];\nreturn [{ json: {\n  action: ACTIONS.includes(i.action) ? i.action : 'invalid',\n  source: i.source === 'form' ? 'form' : 'api',\n  payload: i.payload && typeof i.payload === 'object' ? i.payload : {},\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "ac94adee-058a-43e3-a538-360e92b88152",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cbbdbb39-dab5-4c57-8859-878de14b3a26",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "book",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "book"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0c2193d9-a940-466a-bd81-5710fedce439",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "reschedule",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reschedule"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cae5e99d-369f-497a-a6ba-f55df1b1df40",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cancel"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "invalid"
+        }
+      },
+      "id": "b4f48922-45a2-486c-b0cb-b01cd375f5fe",
+      "name": "Route by Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select book_appointment($1, $2, $3, $4::integer, $5::timestamptz, $6::uuid, $7) as result;",
+        "options": {
+          "queryReplacement": "={{ [ $json.payload.patient.full_name, $json.payload.patient.phone, $json.payload.patient.email, $json.payload.doctor_id, $json.payload.start_at, $json.payload.idempotency_key, $json.source ] }}"
+        }
+      },
+      "id": "24b151d4-a24a-420a-8f39-9ad15c74796e",
+      "name": "Call book_appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        700,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select reschedule_appointment($1, $2::timestamptz) as result;",
+        "options": {
+          "queryReplacement": "={{ [ $json.payload.manage_token, $json.payload.new_start_at ] }}"
+        }
+      },
+      "id": "94bb6b10-669a-49c8-b30b-87e1762e9ae9",
+      "name": "Call reschedule_appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select cancel_appointment($1, $2::text) as result;",
+        "options": {
+          "queryReplacement": "={{ [ $json.payload.manage_token, $json.payload.reason ?? null ] }}"
+        }
+      },
+      "id": "fa1c4653-351f-46b7-b644-33657103a8b4",
+      "name": "Call cancel_appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        700,
+        500
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { success: false, data: null, error: {\n  code: 'ERROR_VALIDATION', message: 'Invalid or missing fields.',\n  details: { fields: [{ field: 'action', problem: 'must be book, reschedule or cancel' }] },\n} } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "0c54b4ec-d280-41da-8448-d5225df4e374",
+      "name": "Invalid Action Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.result;\nconst r = typeof raw === 'string' ? JSON.parse(raw) : raw;\nconst input = $('Normalize Input').first().json;\n\n// DB returns UTC; we return Cairo time (not a fixed +02:00)\nconst cairo = v => DateTime.fromISO(String(v), { setZone: true }).setZone('Africa/Cairo').toISO({ suppressMilliseconds: true });\n\n// Member 2's DB error codes -> the team's envelope codes (what WF01 maps to HTTP status)\nconst CODE_MAP = {\n  SLOT_UNAVAILABLE: 'SLOT_UNAVAILABLE',\n  OUTSIDE_WORKING_HOURS: 'OUTSIDE_WORKING_HOURS',\n  DOCTOR_TIME_OFF: 'OUTSIDE_WORKING_HOURS',\n  PAST_START: 'PAST_TIME',\n  DOCTOR_NOT_FOUND: 'NOT_FOUND',\n  TOKEN_NOT_FOUND: 'NOT_FOUND',\n  DOCTOR_INACTIVE: 'DOCTOR_INACTIVE',\n  INVALID_INPUT: 'ERROR_VALIDATION',\n  SAME_SLOT: 'ERROR_VALIDATION',\n  INVALID_STATUS: 'INVALID_STATUS_TRANSITION',\n  APPOINTMENT_PASSED: 'INVALID_STATUS_TRANSITION',\n};\n// These DB codes should trigger \"offer other times\"\nconst OFFER_ALTERNATIVES = ['SLOT_UNAVAILABLE', 'OUTSIDE_WORKING_HOURS', 'DOCTOR_TIME_OFF'];\n\nif (!r || typeof r.ok !== 'boolean') {\n  return [{ json: { kind: 'other', envelope: { success: false, data: null,\n    error: { code: 'INTERNAL_ERROR', message: 'Unexpected database response.' } } } }];\n}\n\nif (r.ok) {\n  // manage_token is stripped here - it only reaches the patient by email\n  return [{ json: {\n    kind: r.is_duplicate ? 'other' : 'success', // duplicate request is not synced again\n    appointment_id: r.appointment_id,\n    envelope: { success: true, error: null, data: {\n      appointment_id: r.appointment_id, status: r.status, doctor_id: r.doctor_id,\n      start_at: cairo(r.start_at), end_at: cairo(r.end_at), is_duplicate: !!r.is_duplicate,\n    } },\n  } }];\n}\n\nconst envelope = { success: false, data: null,\n  error: { code: CODE_MAP[r.error_code] || r.error_code || 'INTERNAL_ERROR', message: r.message } };\n\nif (OFFER_ALTERNATIVES.includes(r.error_code)) {\n  const doctor_id = r.doctor_id ?? input.payload.doctor_id ?? null; // null on reschedule -> looked up by token next\n  const startStr = input.payload.start_at ?? input.payload.new_start_at;\n  const date = DateTime.fromISO(String(startStr), { setZone: true }).setZone('Africa/Cairo').toISODate();\n  return [{ json: { kind: 'slot_unavailable', envelope, doctor_id, date, limit: 3 } }];\n}\nreturn [{ json: { kind: 'other', envelope } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "db655ba6-18e9-448d-9761-893d1d35832f",
+      "name": "Map Result to Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Don't send SQL details to the client (they stay in the n8n execution log)\nreturn [{ json: { success: false, data: null,\n  error: { code: 'DATABASE_ERROR', message: 'Database unavailable. Please try again.' } } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "62da8aad-0798-4f6a-8af7-397b219acf22",
+      "name": "Build Database Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "292acdd6-43e8-4729-abb5-26ece257e1f6",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "success",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "success"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "978f60c5-5ccd-45fd-81dd-949d4cf5feb6",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "slot_unavailable",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "slot_unavailable"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "other"
+        }
+      },
+      "id": "74d24680-d43e-414a-b9ba-95c2050fd54b",
+      "name": "Result Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_WF04_Sub_Sync_Calendar_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {},
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "c4b228c0-2416-4395-a657-31507ad42175",
+      "name": "Sync Calendar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1460,
+        80
+      ],
+      "disabled": true,
+      "onError": "continueRegularOutput",
+      "notes": "Disabled until the last stage. Enable after WF04_Sub_Sync_Calendar is ready."
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_WF03_Availability_ID",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5861a96a-4581-4f78-bf28-d6e9b025e879",
+      "name": "Get Alternatives",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1780,
+        260
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const env = $('Map Result to Envelope').first().json.envelope;\nconst res = $input.first().json; // envelope returned from WF03\nconst alternatives = res.success && res.data && Array.isArray(res.data.slots)\n  ? res.data.slots.slice(0, 3) : [];\nenv.error.details = { alternatives };\nreturn [{ json: env }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "5476b0cc-af21-4e00-9588-8c86f9542da9",
+      "name": "Attach Alternatives",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Map Result to Envelope').first().json.envelope }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "13bdc270-d95f-4bd5-9e6d-946733cbf4dd",
+      "name": "Unwrap Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select doctor_id from appointments where manage_token = $1;",
+        "options": {
+          "queryReplacement": "={{ [ String($('Normalize Input').first().json.payload.manage_token ?? '') ] }}"
+        }
+      },
+      "id": "96b99e0e-3b93-4275-8b69-b51724e14503",
+      "name": "Get Appointment Doctor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1460,
+        260
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "notes": "Reschedule errors don't carry doctor_id, so find it by token. For book this returns nothing (harmless)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $('Map Result to Envelope').first().json;\nconst row = $input.first().json;\nconst doctor_id = m.doctor_id ?? row.doctor_id ?? null;\nreturn [{ json: { doctor_id, date: m.date, limit: 3 } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "00189a9e-a657-4221-8a87-04d019f366ca",
+      "name": "Prepare Alternatives Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Route by Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Action": {
+      "main": [
+        [
+          {
+            "node": "Call book_appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call reschedule_appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call cancel_appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid Action Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call book_appointment": {
+      "main": [
+        [
+          {
+            "node": "Map Result to Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Database Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call reschedule_appointment": {
+      "main": [
+        [
+          {
+            "node": "Map Result to Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Database Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call cancel_appointment": {
+      "main": [
+        [
+          {
+            "node": "Map Result to Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Database Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Result to Envelope": {
+      "main": [
+        [
+          {
+            "node": "Result Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result Type": {
+      "main": [
+        [
+          {
+            "node": "Sync Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Appointment Doctor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unwrap Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync Calendar": {
+      "main": [
+        [
+          {
+            "node": "Unwrap Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Alternatives": {
+      "main": [
+        [
+          {
+            "node": "Attach Alternatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointment Doctor": {
+      "main": [
+        [
+          {
+            "node": "Prepare Alternatives Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Alternatives Request": {
+      "main": [
+        [
+          {
+            "node": "Get Alternatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "active": false
+}

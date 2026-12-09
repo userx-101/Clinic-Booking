@@ -89,6 +89,11 @@ footer{padding:22px 0 34px;color:var(--mute);font-size:.88rem}
  .node{position:static!important;transform:none;width:34px;height:34px}
  .phone{position:static;transform:none;order:2;width:min(100%,270px);height:300px}
 }
+#live h3{margin:0 0 4px}.tabs{display:flex;gap:8px;margin:10px 0 2px}.tabs button{flex:1;padding:8px}
+.tabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:var(--onb);font-weight:600}
+.warn.ok{color:var(--mint)}#mp .btn{margin-top:10px;text-align:center}
+.ps{display:grid;grid-template-columns:1fr 1fr;gap:20px}.ps ul{margin:0;padding-inline-start:20px;color:var(--mute)}.ps li{margin-bottom:8px}
+@media(max-width:760px){.ps{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -125,6 +130,11 @@ const CFG = {
   </div>
 </header>
 
+<section id="why">
+  <h2 data-i="psT"></h2>
+  <div class="ps"><div class="opt"><h3 data-i="pH"></h3><ul id="pl"></ul></div><div class="opt"><h3 data-i="sH"></h3><ul id="sl"></ul></div></div>
+</section>
+
 <section id="demo">
   <h2 data-i="demoT"></h2>
   <div class="opts">
@@ -142,19 +152,29 @@ const CFG = {
 <footer id="foot"></footer>
 </div>
 <dialog id="live"><div class="h"><button type="button" id="lclose" data-i="close"></button></div>
-<form id="lf" novalidate><h3 data-i="tryLive"></h3><p class="mut" id="lmode"></p>
+<h3 data-i="tryLive"></h3><p class="mut" id="lmode"></p>
+<div class="tabs" role="tablist"><button type="button" role="tab" id="tbB" aria-selected="true" data-i="tBook"></button><button type="button" role="tab" id="tbM" aria-selected="false" data-i="tMan"></button></div>
+<form id="lf" novalidate>
 <label for="ldoc" data-i="lDoc"></label><select id="ldoc"></select>
 <label for="ld" data-i="lDate"></label><input type="date" id="ld">
 <label data-i="lSlot"></label><div class="gr" id="lg"></div>
 <label for="ln" data-i="lName"></label><input id="ln" autocomplete="name">
 <label for="lp" data-i="lPhone"></label><input id="lp" type="tel" dir="ltr" placeholder="01001234567">
 <label for="le" data-i="lEmail"></label><input id="le" type="email" dir="ltr">
-<p class="warn" id="lmsg" aria-live="polite"></p><button class="btn p" data-i="book"></button></form></dialog>
+<p class="warn" id="lmsg" aria-live="polite"></p><button class="btn p" data-i="book"></button></form>
+<div id="mp" hidden><p class="mut" data-i="mHelp"></p>
+<label for="mt" data-i="mCode"></label><input id="mt" dir="ltr" maxlength="32" autocomplete="off" spellcheck="false">
+<label for="mr" data-i="mReason"></label><input id="mr" maxlength="200">
+<p class="warn" id="mmsg" aria-live="polite"></p>
+<button type="button" class="btn p" id="mc" data-i="cn"></button> <a class="btn" id="mrs" href="manage.html" data-i="mRs"></a></div></dialog>
 <dialog id="dlg"><div class="h"><button id="close" data-i="close"></button></div><div id="player"></div></dialog>
 
 <script>
 const L={en:{
-req:"Request a demo",h1:"One patient. One booking. Start to finish.",
+req:"Request a demo",psT:"The problem and the solution",pH:"Problem",sH:"Solution",
+P:["Patients call or message to book, and staff answer the same questions all day.","Two people can end up with the same slot when requests arrive together.","Patients forget appointments, so slots are wasted.","Changing or cancelling needs another phone call.","A public website with an API key inside it can be abused by anyone."],
+S:["Live free slots by doctor and date, in Cairo time, with 24/7 self-service booking.","A database rule makes double booking impossible, even under concurrent requests.","Bilingual confirmation and 24-hour reminder emails, sent once with retries.","A private link in the email lets patients reschedule or cancel by themselves.","A Cloudflare Worker holds the key, and per-phone limits stop abuse, so the site is safe to publish."],
+tBook:"Book",tMan:"Manage booking",mHelp:"Paste the booking code from your confirmation email to cancel, or open the reschedule page.",mCode:"Booking code",mReason:"Reason (optional)",cy:"Click again to confirm",mRs:"Reschedule",mBad:"Enter the 32-character code from your email.",mDone:"Your appointment was cancelled. A cancellation email is on its way.",mNF:"No booking found for that code.",mInv:"This booking is already cancelled or has started.",h1:"One patient. One booking. Start to finish.",
 lead:"Follow Mona through a single appointment, from finding a doctor to the reminder the day before. Tap the clock to move through her story.",
 back:"Back",next:"Next",step:"Step",
 c0t:"Mona needs a skin specialist",c0:"She opens the clinic's page. Every specialty shows its real free times.",
@@ -170,7 +190,7 @@ conf:"Appointment confirmed",dr:"Doctor",tm:"Time (Cairo)",man:"Reschedule or ca
 rem:"Reminder: tomorrow 17:30 with Dr. Karim Nabil",rs:"Choose a new time",cn:"Cancel appointment",
 ag:"Today's agenda",cal:"Added to Google Calendar",pk:"Choose a doctor",tms:"Free times",
 demoT:"See it in action",o1t:"Watch the walkthrough",o1:"A short video showing booking, rescheduling, emails and the alerts behind the scenes.",watch:"Watch the video",soon:"Video coming soon",
-o2t:"Try it yourself",o2:"Open the real booking form and book a test appointment. All data is fake.",tryLive:"Try it here",form:"Open the booking form",
+o2t:"Try it yourself",o2:"Book a test appointment right here, then cancel it from the Manage tab. All data is fake.",tryLive:"Try it here",form:"Open the booking form",
 lDoc:"Doctor",lDate:"Date",lSlot:"Times (Cairo)",free:"Free",tk:"Taken",lName:"Full name",lPhone:"Phone",lEmail:"Email",book:"Book appointment",close:"Close",
 pick:"Pick a doctor, a date and a free time first.",fill:"Enter your name, a valid Egyptian phone number and an email.",none:"No free times on this date. Try another day.",loading:"Loading…",
 okMsg:"Booked. Appointment #",dup:"This request was already booked. Appointment #",mailNote:" A confirmation email is on its way.",
@@ -179,7 +199,10 @@ err:"Something went wrong. Please try again.",rate:"Too many bookings for this p
 hT:"Under the hood:",hP:"n8n workflows, PostgreSQL with an exclusion constraint that blocks overlaps, 5 API endpoints and 7 workflows.",hL:"Read the README",
 teamT:"Built by the Automate & Elevate team",teamP:"A team that builds automation systems. This is our capstone project for DEPI: from the database to the n8n workflows and this website.",foot:"All data shown in the demo is fake test data."},
 ar:{
-req:"شاهد العرض التجريبي",h1:"مريضة واحدة. حجز واحد. من البداية للنهاية.",
+req:"شاهد العرض التجريبي",psT:"المشكلة والحل",pH:"المشكلة",sH:"الحل",
+P:["المرضى يتصلون أو يراسلون للحجز، والموظفون يجيبون عن الأسئلة نفسها طوال اليوم.","قد يحصل شخصان على الموعد نفسه إذا وصل الطلبان معًا.","المرضى ينسون مواعيدهم، فتضيع المواعيد.","تغيير الموعد أو إلغاؤه يحتاج إلى مكالمة أخرى.","موقع عام فيه مفتاح API يمكن لأي شخص إساءة استخدامه."],
+S:["مواعيد متاحة لحظيًا حسب الطبيب واليوم بتوقيت القاهرة، وحجز ذاتي على مدار الساعة.","قاعدة في قاعدة البيانات تمنع الحجز المزدوج حتى مع الطلبات المتزامنة.","رسائل تأكيد وتذكير قبل 24 ساعة بلغتين، تُرسل مرة واحدة مع إعادة المحاولة.","رابط خاص في الرسالة يتيح للمريض تغيير موعده أو إلغاءه بنفسه.","Cloudflare Worker يحمل المفتاح، وحدود لكل رقم هاتف تمنع إساءة الاستخدام، فالموقع آمن للنشر."],
+tBook:"احجز",tMan:"إدارة الحجز",mHelp:"الصق كود الحجز من رسالة التأكيد لإلغاء الموعد، أو افتح صفحة تغيير الموعد.",mCode:"كود الحجز",mReason:"السبب (اختياري)",cy:"اضغط مرة أخرى للتأكيد",mRs:"تغيير الموعد",mBad:"اكتب كود الحجز (32 حرفًا) من الرسالة.",mDone:"تم إلغاء موعدك. ستصلك رسالة الإلغاء.",mNF:"لم نجد حجزًا بهذا الكود.",mInv:"هذا الحجز ملغى بالفعل أو بدأ موعده.",h1:"مريضة واحدة. حجز واحد. من البداية للنهاية.",
 lead:"تابع قصة منى مع موعد واحد، من اختيار الطبيب إلى تذكير اليوم السابق. اضغط على الساعة لتنتقل بين الخطوات.",
 back:"السابق",next:"التالي",step:"الخطوة",
 c0t:"منى تبحث عن طبيب جلدية",c0:"تفتح صفحة العيادة، وترى لكل تخصص المواعيد المتاحة فعلًا.",
@@ -195,7 +218,7 @@ conf:"تم تأكيد حجزك",dr:"الطبيب",tm:"الموعد (توقيت �
 rem:"تذكير: موعدك غدًا الساعة 17:30 مع د. كريم نبيل",rs:"اختيار موعد جديد",cn:"إلغاء الموعد",
 ag:"جدول اليوم",cal:"تمت الإضافة إلى تقويم جوجل",pk:"اختر الطبيب",tms:"المواعيد المتاحة",
 demoT:"شاهده وهو يعمل",o1t:"شاهد الشرح",o1:"فيديو قصير يعرض الحجز والتعديل والرسائل والتنبيهات خلف الكواليس.",watch:"شاهد الفيديو",soon:"الفيديو قريبًا",
-o2t:"جرّبه بنفسك",o2:"افتح نموذج الحجز الفعلي واحجز موعدًا تجريبيًا. كل البيانات وهمية.",tryLive:"جرّب هنا",form:"افتح نموذج الحجز",
+o2t:"جرّبه بنفسك",o2:"احجز موعدًا تجريبيًا من هنا، ثم ألغه من تبويب إدارة الحجز. كل البيانات وهمية.",tryLive:"جرّب هنا",form:"افتح نموذج الحجز",
 lDoc:"الطبيب",lDate:"التاريخ",lSlot:"المواعيد (توقيت القاهرة)",free:"متاح",tk:"محجوز",lName:"الاسم الكامل",lPhone:"رقم الموبايل",lEmail:"البريد الإلكتروني",book:"احجز الموعد",close:"إغلاق",
 pick:"اختر الطبيب والتاريخ وموعدًا متاحًا أولًا.",fill:"اكتب اسمك ورقم موبايل مصريًا صحيحًا وبريدًا إلكترونيًا.",none:"لا توجد مواعيد متاحة في هذا اليوم. جرّب يومًا آخر.",loading:"جارٍ التحميل…",
 okMsg:"تم الحجز. رقم الموعد ",dup:"تم حجز هذا الطلب من قبل. رقم الموعد ",mailNote:" ستصلك رسالة التأكيد خلال دقيقة.",
@@ -254,6 +277,7 @@ function render(){
   $("#foot").textContent=CFG.CLINIC_NAME+" — "+t("foot")+(CFG.CREDIT?" · "+CFG.CREDIT:"");
   $("#watch").textContent=CFG.VIDEO_URL?t("watch"):t("soon");
   const r=$("#repo");if(CFG.REPO_URL){r.href=CFG.REPO_URL;r.hidden=false}
+  $("#pl").innerHTML=t("P").map(x=>`<li>${x}</li>`).join("");$("#sl").innerHTML=t("S").map(x=>`<li>${x}</li>`).join("");
   buildNodes();go(cur);
 }
 $("#lang").onclick=()=>{lang=lang==="en"?"ar":"en";render()};
@@ -277,15 +301,28 @@ async function ldocs(){const r=await call("/doctors");$("#ldoc").innerHTML=((r.d
 async function lslots(){sl=null;const d=$("#ld").value;$("#lg").innerHTML="";if(!d)return;$("#lmsg").textContent=t("loading");const r=await call(`/availability?doctor_id=${$("#ldoc").value}&date=${d}&limit=50`);lm();const a=r.success?r.data.slots:[];$("#lmsg").textContent=a.length?"":t("none");lchips(a)}
 function lchips(a){$("#lg").innerHTML=a.map(x=>`<button type="button" class="c${x.start_at===sl?" sel":""}" data-s="${x.start_at}">${x.start_at.slice(11,16)}</button>`).join("");$("#lg").querySelectorAll("button").forEach(b=>b.onclick=()=>{sl=b.dataset.s;lchips(a)})}
 const norm=v=>{v=v.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[\s-]/g,"");return/^0\d{10}$/.test(v)?"+20"+v.slice(1):/^20\d{10}$/.test(v)?"+"+v:v};
-$("#tryLive").onclick=()=>{$("#ld").min=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});$("#live").showModal();ldocs()};
+$("#tryLive").onclick=()=>{$("#ld").min=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});tabM(false);$("#live").showModal();ldocs()};
 $("#lclose").onclick=()=>$("#live").close();$("#ld").onchange=lslots;$("#ldoc").onchange=lslots;
-$("#lf").onsubmit=async e=>{e.preventDefault();const m=$("#lmsg"),ph=norm($("#lp").value),em=$("#le").value.trim(),nm=$("#ln").value.trim();
+$("#lf").onsubmit=async e=>{e.preventDefault();$("#lmsg").className="warn";const m=$("#lmsg"),ph=norm($("#lp").value),em=$("#le").value.trim(),nm=$("#ln").value.trim();
  if(!sl){m.textContent=t("pick");return}if(nm.length<3||!/^\+20(10|11|12|15)\d{8}$/.test(ph)||!/^\S+@\S+\.\S+$/.test(em)){m.textContent=t("fill");return}
  const r=await call("/appointments",{method:"POST",body:JSON.stringify({idempotency_key:sk,patient:{full_name:nm,phone:ph,email:em},doctor_id:+$("#ldoc").value,start_at:sl})});lm();
- if(r.success){m.textContent=(r.data.is_duplicate?t("dup"):t("okMsg"))+r.data.appointment_id+(mock?"":t("mailNote"));sk=crypto.randomUUID();sl=null;return}
+ if(r.success){m.className="warn ok";m.textContent=(r.data.is_duplicate?t("dup"):t("okMsg"))+r.data.appointment_id+(mock?"":t("mailNote"));sk=crypto.randomUUID();sl=null;return}
  const c=r.error&&r.error.code,a=r.error&&r.error.details&&r.error.details.alternatives;
  m.textContent=c=="SLOT_UNAVAILABLE"?t("taken"):c=="RATE_LIMITED"?t("rate"):c=="PAST_TIME"?t("past"):/VALIDATION/.test(c||"")?t("fill"):t("err");if(a&&a.length)lchips(a)};
+function tabM(man){$("#lf").hidden=man;$("#mp").hidden=!man;$("#tbB").setAttribute("aria-selected",!man);$("#tbM").setAttribute("aria-selected",man)}
+$("#tbB").onclick=()=>tabM(false);$("#tbM").onclick=()=>tabM(true);
+let arm=false;
+$("#mt").oninput=()=>{$("#mrs").href="manage.html?token="+encodeURIComponent($("#mt").value.trim());arm=false;$("#mc").textContent=t("cn")};
+$("#mc").onclick=async()=>{const m=$("#mmsg"),tk=$("#mt").value.trim();m.className="warn";
+ if(!/^[A-Za-z0-9]{32}$/.test(tk)){m.textContent=t("mBad");return}
+ if(!arm){arm=true;$("#mc").textContent=t("cy");return}
+ arm=false;$("#mc").textContent=t("cn");
+ const r=await call("/appointments/cancel",{method:"POST",body:JSON.stringify({manage_token:tk,reason:$("#mr").value.trim()||null})});lm();
+ if(r.success){m.className="warn ok";m.textContent=t("mDone");return}
+ const c=r.error&&r.error.code;m.textContent=c=="NOT_FOUND"?t("mNF"):c=="INVALID_STATUS_TRANSITION"?t("mInv"):t("err")};
 render();
+const qt=new URLSearchParams(location.search).get("token");
+if(qt){$("#mt").value=qt;$("#mt").oninput();tabM(true);lm();$("#live").showModal()}
 </script>
 </body>
 </html>

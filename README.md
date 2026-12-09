@@ -1,24 +1,38 @@
 # Clinic Booking System
 
-A clinic appointment system built with **n8n** and **PostgreSQL (Supabase)**, with a bilingual (Arabic / English) website on GitHub Pages. Patients pick a doctor, see the **real free time slots**, book, and later reschedule or cancel from a private link. The system sends confirmation emails and reminders, syncs with Google Calendar, and reports errors to Telegram.
+A clinic appointment system built with **n8n** and **PostgreSQL (Supabase)**, with a bilingual (Arabic / English) website on GitHub Pages. Patients pick a doctor, see the **real free time slots**, book, and later reschedule or cancel with the booking code from their email. The system sends confirmation emails and reminders, syncs with Google Calendar, and reports errors to Telegram.
 
 The booking rules (no double booking, working hours, limits per phone number) live in the **database**, so they hold even under concurrent requests. n8n orchestrates the API, emails, schedules and monitoring.
 
 > Capstone project. All data in this repository and in the demo is fake test data.
 
 **Live site:** https://userx-101.github.io/Clinic-Booking/
- When it is offline, the site switches to **sample mode** and says so.
+When the API is offline, the site switches to **sample mode** and says so.
+
+---
+
+## Problem and solution
+
+| Problem | Solution |
+|---------|----------|
+| Patients call or message to book, and staff answer the same questions all day. | Live free slots by doctor and date, in Cairo time, with 24/7 self-service booking. |
+| Two people can end up with the same slot when requests arrive together. | A PostgreSQL exclusion constraint makes double booking impossible, even under concurrent requests. |
+| Patients forget appointments, so slots are wasted. | Bilingual confirmation and 24-hour reminder emails, sent once with retries. |
+| Changing or cancelling needs another phone call. | A booking code in the email lets patients check their booking, pick a new time or cancel by themselves. |
+| A public website with an API key inside it can be abused by anyone. | A Cloudflare Worker holds the key, only known routes are allowed, and per-phone limits stop abuse. |
+| A failing service (calendar, email, database) can break a booking or go unnoticed. | Calendar sync is fire-and-forget, emails retry, and sanitized errors go to a database table and Telegram. |
 
 ---
 
 ## Features
 
-- **Secured REST API**: 5 endpoints protected by an API key (`X-Clinic-Key`). The browser never sees the key, because the website talks to a **Cloudflare Worker proxy** that holds it as an encrypted secret and adds it server-side (see [Security](#security)).
+- **Secured REST API**: 6 endpoints protected by an API key (`X-Clinic-Key`). The browser never sees the key, because the website talks to a **Cloudflare Worker proxy** that holds it as an encrypted secret and adds it server-side (see [Security](#security)).
 - **No double booking**: a PostgreSQL exclusion constraint guarantees a doctor cannot have two overlapping confirmed appointments
 - **Idempotent booking**: re-sending the same request returns the same booking (`is_duplicate: true`)
 - **Live availability**: free slots by doctor and date, split by consultation length, in Cairo time (DST-safe)
 - **Alternative slots** offered automatically when a requested time was just taken
-- **Reschedule and cancel** through a private `manage_token` link that is only sent by email and never appears in API responses
+- **Manage with a booking code**: the code (`manage_token`) is only sent by email and never appears in booking responses. The patient enters it, the system checks it and shows the doctor and current time, then the patient picks a new date and one of the real free slots, or cancels with an optional reason.
+- **Manage from the page**: the "Try it here" panel on the home page has **Book** and **Manage booking** tabs, so a patient can book and cancel without leaving the site. Rescheduling opens the full manage page.
 - **Bilingual emails** (confirmation, reschedule, cancellation, 24h reminder, doctor daily agenda) with retries and no duplicate sends
 - **Google Calendar sync** as a fire-and-forget sub-workflow: a calendar failure never breaks a booking
 - **Central error handling**: sanitized errors go to a database table and a Telegram group
@@ -53,8 +67,8 @@ flowchart LR
 
 | Workflow | Purpose |
 |----------|---------|
-| `WF01_API_Entry` | Single entry point: 5 webhooks, API key check, validation, routing, HTTP status mapping |
-| `WF02_Sub_Get_Doctors`, `WF02_Sub_Get_Appointment_By_Token` | Read-only lookups |
+| `WF01_API_Entry` | Single entry point: 6 webhooks, API key check, validation, routing, HTTP status mapping |
+| `WF02_Sub_Get_Doctors`, `WF02_Sub_Get_Appointment_By_Token` | Read-only lookups (the second one powers `POST /appointments/lookup`) |
 | `WF03_Availability` | Free slots for a doctor and date |
 | `WF04_Appointment_Management` | Book / reschedule / cancel, error translation, alternative slots |
 | `WF04_Sub_Sync_Calendar` | Google Calendar create / update / delete |
@@ -75,12 +89,12 @@ The site is public, so the API key can never be placed in it. Protection is laye
 
 | Layer | What it does |
 |-------|--------------|
-| **Cloudflare Worker** (`cloudflare/worker.js`) | Holds the API key as an encrypted secret. Allows only the site's origin, only the 5 known routes and methods, rejects bodies over 4 KB and non-JSON bodies. Everything else gets 403 / 404. |
+| **Cloudflare Worker** (`cloudflare/worker.js`) | Holds the API key as an encrypted secret. Allows only the site's origin, only the 6 known routes and methods, rejects bodies over 4 KB and non-JSON bodies. Everything else gets 403 / 404. The Worker does not log request bodies. |
 | **ngrok traffic policy** | Only `/webhook/clinic*` paths are reachable through the public tunnel, so the n8n editor and other endpoints are not exposed. |
-| **n8n webhooks** | All 5 API webhooks require Header Auth (`X-Clinic-Key`) and return 403 without it. Input is validated in WF01 and again in the database. |
+| **n8n webhooks** | All 6 API webhooks require Header Auth (`X-Clinic-Key`) and return 403 without it. Input is validated in WF01 and again in the database. |
 | **Database** | Row Level Security on every table, a least-privilege `n8n_user` (no `CREATE`, 20 connections, 10 s query timeout), Supabase Data API disabled, append-only audit log. |
 | **Abuse limits** | Max 3 upcoming confirmed appointments and 5 bookings per hour per phone number (`RATE_LIMITED`, HTTP 429). |
-| **Data protection** | An existing patient record is never overwritten by a new booking. `manage_token` is never returned by the API or written to logs. Reschedule and cancel links stop working once the appointment starts. Error logs are scrubbed of emails, phones and tokens. |
+| **Data protection** | An existing patient record is never overwritten by a new booking. `manage_token` is never returned by the API or written to logs. The booking code is 32 random characters. Reschedule and cancel stop working once the appointment starts, and the lookup ignores bookings older than 7 days. The lookup returns the doctor, specialty, time, status and patient name, never the email, phone or code. Error logs are scrubbed of emails, phones and tokens. |
 | **Repository** | No passwords, tokens or keys are committed. Credentials are referenced by name only. `03_security.sql` ships with a placeholder password. |
 
 **Known limits (demo scope):** the Origin check only stops other websites in browsers, it is not authentication. Abuse from many different phone numbers is limited only by the per-phone rules. For real use, add a CAPTCHA (for example Cloudflare Turnstile) and email verification, host n8n on a server with a stable HTTPS domain instead of a laptop tunnel, and add rate limiting at the proxy.
@@ -98,6 +112,7 @@ Base path: `<n8n or ngrok domain>/webhook/clinic` · Required header: `X-Clinic-
 | GET | `/doctors` | List active doctors |
 | GET | `/availability?doctor_id=3&date=2026-12-20&limit=10` | Free slots (`limit` 1 to 50) |
 | POST | `/appointments` | Book an appointment |
+| POST | `/appointments/lookup` | Check a booking with `manage_token`: returns doctor, specialty, time and status |
 | POST | `/appointments/reschedule` | Reschedule with `manage_token` |
 | POST | `/appointments/cancel` | Cancel with `manage_token` |
 
@@ -109,14 +124,22 @@ curl -X POST "$BASE/appointments" \
        "doctor_id":3,"start_at":"2026-12-20T17:00:00+02:00"}'
 ```
 
+Lookup example (the code comes from the confirmation email):
+
+```bash
+curl -X POST "$BASE/appointments/lookup" \
+  -H "Content-Type: application/json" -H "X-Clinic-Key: $CLINIC_API_KEY" \
+  -d '{"manage_token":"<32-character code>"}'
+```
+
 All responses use one envelope: `{ "success": true|false, "data": ..., "error": null | { "code", "message", "details" } }`
 
 | HTTP | `error.code` | Meaning |
 |------|--------------|---------|
 | 200 / 201 | none | Success / new booking created |
 | 400 | `ERROR_VALIDATION` | Missing or invalid fields |
-| 403 | none | Missing or wrong API key |
-| 404 | `NOT_FOUND` | Doctor or booking not found |
+| 403 | none | Missing or wrong API key (or origin not allowed at the Worker) |
+| 404 | `NOT_FOUND` | Doctor or booking not found (also: code unknown, or booking older than 7 days for lookup) |
 | 409 | `SLOT_UNAVAILABLE` | Slot taken (response includes `details.alternatives`) |
 | 422 | `PAST_TIME`, `OUTSIDE_WORKING_HOURS`, `DOCTOR_INACTIVE`, `INVALID_STATUS_TRANSITION` | Business rule violated |
 | 429 | `RATE_LIMITED` | Phone-number limit reached |
@@ -143,7 +166,7 @@ All responses use one envelope: `{ "success": true|false, "data": ..., "error": 
 In the Supabase SQL Editor run, in order: `sql/01_tables.sql`, `02_functions.sql`, `03_security.sql`, `04_seed.sql`, then `05_tests.sql` statement by statement. In `03_security.sql` set `v_password` to your own strong password (16+ characters) first, and never commit it.
 
 ### 2. n8n
-Run n8n in Docker with `GENERIC_TIMEZONE=Africa/Cairo`, create the credentials below, import every file in `workflows/`, then re-select the target workflow in each Execute Workflow node (IDs change on import). Set each workflow's Timezone to `Africa/Cairo` and Error Workflow to `WF07_Error_Handler`, then publish.
+Run n8n in Docker with `GENERIC_TIMEZONE=Africa/Cairo`, create the credentials below, import every file in `workflows/`, then re-select the target workflow in each Execute Workflow node (IDs change on import). In `WF01_API_Entry`, select the `Clinic API Key` credential on all 6 webhooks. Set each workflow's Timezone to `Africa/Cairo` and Error Workflow to `WF07_Error_Handler`, then publish. If you re-import `WF01_API_Entry`, deactivate the old copy first, because both would use the same webhook paths.
 
 | Credential | Type |
 |------------|------|
@@ -154,10 +177,10 @@ Run n8n in Docker with `GENERIC_TIMEZONE=Africa/Cairo`, create the credentials b
 | Google Calendar | OAuth2 (optional) |
 
 ### 3. Cloudflare Worker
-Create a Worker from `cloudflare/worker.js`, set `ORIGIN` and `UP`, add the secret `CLINIC_API_KEY` (same value as the n8n API key), and deploy.
+Create a Worker from `cloudflare/worker.js`, set `ORIGIN` and `UP`, add the secret `CLINIC_API_KEY` (same value as the n8n API key), and deploy. The `ROUTES` list must contain all 6 routes, including `POST /appointments/lookup`. If you change the ngrok URL, update `UP` and deploy again.
 
 ### 4. Website
-Open `docs/index.html` and `docs/manage.html` and set `API` in the `CFG` block to your Worker URL. Keep `KEY` empty. Enable **Settings → Pages → `main` / `/docs`**. In `WF05_Notifications`, set `MANAGE_BASE_URL` to your `manage.html` address.
+Open `docs/index.html` and `docs/manage.html` and set `API` in the `CFG` block to your Worker URL in **both** files. Keep `KEY` empty. Enable **Settings → Pages → `main` / `/docs`**. In `WF05_Notifications`, set `MANAGE_BASE_URL` in the `Build Email` node to your `manage.html` address, for example `https://userx-101.github.io/Clinic-Booking/manage.html`. The code adds `?token=` itself.
 
 ---
 
@@ -165,7 +188,9 @@ Open `docs/index.html` and `docs/manage.html` and set `API` in the `CFG` block t
 
 - **Database:** `sql/05_tests.sql` covers booking, duplicates, slot conflicts, working hours, past times, unknown doctor, reschedule, cancel, invalid transitions, patient-record protection, rate limits and expired links.
 - **Concurrency:** send two bookings for the same slot at the same moment with different keys. Exactly one succeeds (201) and the other gets 409.
-- **End to end:** book from the website, check the email arrives within a minute, open the link, reschedule, cancel, and confirm the reminder and error alerts.
+- **Lookup:** call `POST /appointments/lookup` with a real code. Expect 200 with the doctor and time. A wrong code returns 404 `NOT_FOUND`, and a malformed code returns 400 `ERROR_VALIDATION`.
+- **End to end:** book from the website, check the email arrives within a minute, open the link or paste the code in the Manage tab, check the booking, reschedule, cancel, and confirm the reminder and error alerts.
+- **Reset test data (test database only):** `truncate appointments, appointment_events, notifications restart identity cascade;` clears bookings, events and notifications and restarts the numbering. Doctors and schedules are kept.
 
 ---
 
@@ -176,12 +201,18 @@ Open `docs/index.html` and `docs/manage.html` and set `API` in the `CFG` block t
 
 ## Team
 
-| Member | Responsibility |
-|--------|----------------|
-| _Name_ | _Role_ |
+**Automate & Elevate team**
 
-_Add the real names, roles and the course name._
+- AbdAllah Hamdy (Team Leader)
+- Mahmoud Saad
+- Omar Hadidi
+- Ahmed Shaheen
+- Seif aldeen Mohamed
+- Ahmed Hatem
 
 ## License
 
-_Add a license (for example MIT) or state that the project is for educational use._
+Free for learning, study and personal, non-commercial use.
+For commercial or enterprise use, please contact: abdallahahmedhamdy101@gmail.com
+
+All data in this repository is fake test data.

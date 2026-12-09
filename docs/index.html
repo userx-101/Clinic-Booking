@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinic booking, automated</title>
 <meta name="description" content="A clinic booking system built with n8n and PostgreSQL: live availability, no double booking, bilingual emails and reminders.">
+<meta property="og:title" content="Clinic Booking, automated">
+<meta property="og:description" content="Live free slots, no double booking, bilingual emails and reminders.">
+<meta property="og:image" content="https://userx-101.github.io/Clinic-Booking/assets/team.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Readex+Pro:wght@300;400;600&display=swap" rel="stylesheet">
@@ -72,6 +75,10 @@ dialog{border:0;border-radius:16px;padding:0;width:min(820px,94vw);background:va
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog .h{display:flex;justify-content:flex-end;padding:10px}
 dialog iframe,dialog video{width:100%;aspect-ratio:16/9;border:0;display:block;background:#000}
+.team{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}
+.team img{width:100%;height:auto;border-radius:16px;border:1px solid var(--line);display:block}
+.team p{color:var(--mute)}
+@media(max-width:700px){.team{grid-template-columns:1fr}}
 footer{padding:22px 0 34px;color:var(--mute);font-size:.88rem}
 @media(max-width:760px){
  .hero{display:flex;flex-direction:column}.opts{grid-template-columns:1fr}.hero>div:first-child{display:contents}.hero h1{order:1}.hero .lead{order:2;margin:0}.dial{order:3}.cap{order:4;margin:0}.ctl{order:5}
@@ -93,7 +100,7 @@ const CFG = {
   CREDIT: "Automate & Elevate Team",   // e.g. "Built by YOUR NAME, 2026 capstone"
   CLINIC_NAME: "Automate & Elevate Clinic",
   VIDEO_URL: "",                                           // YouTube/Vimeo embed link or .mp4; empty = "coming soon"
-  FORM_URL: "https://enclosure-dad-suitcase.ngrok-free.dev/webhook/clinic-book",   // n8n booking form
+  FORM_URL: "",   // n8n booking form
   REPO_URL: "https://github.com/userx-101/Clinic-Booking"                                             // optional link to the README / repository
 };
 </script>
@@ -128,6 +135,10 @@ const CFG = {
 </section>
 
 <div class="hood"><b data-i="hT"></b> <span data-i="hP"></span> <a id="repo" href="#" target="_blank" rel="noopener" data-i="hL" hidden></a></div>
+<section id="team"><div class="wrap team">
+<img src="assets/team.jpg" alt="The Automate &amp; Elevate team at work in the AI Automation Lab" width="640" height="584" loading="lazy">
+<div><h2 data-i="teamT"></h2><p data-i="teamP"></p></div>
+</div></section>
 <footer id="foot"></footer>
 </div>
 <dialog id="live"><div class="h"><button type="button" id="lclose" data-i="close"></button></div>
@@ -166,7 +177,7 @@ okMsg:"Booked. Appointment #",dup:"This request was already booked. Appointment 
 taken:"That time was just taken. Pick one of these instead:",live:"Connected to the live workflows.",mock:"Sample mode: the workflows could not be reached, so this runs on example data.",
 err:"Something went wrong. Please try again.",rate:"Too many bookings for this phone number. Try later.",past:"That time has passed. Pick a later one.",
 hT:"Under the hood:",hP:"n8n workflows, PostgreSQL with an exclusion constraint that blocks overlaps, 5 API endpoints and 7 workflows.",hL:"Read the README",
-foot:"All data shown in the demo is fake test data."},
+teamT:"Built by the Automate & Elevate team",teamP:"A team that builds automation systems. This is our capstone project: from the database to the n8n workflows and this website.",foot:"All data shown in the demo is fake test data."},
 ar:{
 req:"شاهد العرض التجريبي",h1:"مريضة واحدة. حجز واحد. من البداية للنهاية.",
 lead:"تابع قصة منى مع موعد واحد، من اختيار الطبيب إلى تذكير اليوم السابق. اضغط على الساعة لتنتقل بين الخطوات.",
@@ -191,7 +202,7 @@ okMsg:"تم الحجز. رقم الموعد ",dup:"تم حجز هذا الطلب
 taken:"هذا الموعد لم يعد متاحًا. اختر أحد هذه المواعيد:",live:"متصل بالنظام الفعلي.",mock:"وضع تجريبي: تعذّر الاتصال بالنظام، فيعمل الآن ببيانات نموذجية.",
 err:"حدث خطأ. حاول مرة أخرى.",rate:"وصل هذا الرقم إلى الحد الأقصى من الحجوزات. حاول لاحقًا.",past:"هذا الموعد مضى. اختر موعدًا لاحقًا.",
 hT:"خلف الكواليس:",hP:"سير عمل على n8n، وقاعدة بيانات PostgreSQL تمنع تداخل المواعيد، مع 5 واجهات API و7 سير عمل.",hL:"اقرأ ملف README",
-foot:"كل البيانات في العرض التجريبي وهمية."}};
+teamT:"فريق Automate & Elevate",teamP:"فريق يبني أنظمة أتمتة. هذا النظام هو مشروعنا الختامي: من قاعدة البيانات إلى مسارات n8n وهذا الموقع.",foot:"كل البيانات في العرض التجريبي وهمية."}};
 
 let lang="en",cur=0,seen=new Set([0]),taken=false;
 const $=s=>document.querySelector(s),t=k=>L[lang][k]!==undefined?L[lang][k]:k;

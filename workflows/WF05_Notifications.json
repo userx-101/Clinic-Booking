@@ -12,13 +12,13 @@
           ]
         }
       },
-      "id": "0a13bd6e-698f-4f97-9a99-2f95412dd3a8",
+      "id": "fcf6575c-cb17-4630-a575-b1ba27a61498",
       "name": "Every Minute",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        0,
-        0
+        -976,
+        80
       ]
     },
     {
@@ -27,13 +27,13 @@
         "query": "select v.notification_id, v.notification_type, v.recipient, v.attempts,\n       v.patient_name, v.doctor_name, v.specialty, v.start_at_local, v.manage_token,\n       v.agenda_date, v.appointments\nfrom v_notification_outbox v\nwhere v.notification_id in (select claim_notifications(20));",
         "options": {}
       },
-      "id": "dff2bca0-1f9a-444e-b99f-a70234319c8e",
+      "id": "89e632c5-3d8b-4e3b-94d8-4e9318600e45",
       "name": "Claim and Read Outbox",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        240,
-        0
+        -736,
+        80
       ],
       "credentials": {
         "postgres": {
@@ -43,43 +43,16 @@
     },
     {
       "parameters": {
-        "jsCode": "// Build Email - one template for all notification types, Arabic + English in the same message\nconst MANAGE_BASE_URL = 'http://localhost:5678/form/clinic-manage'; // optional manage form - change when you build it (HTTPS in production)\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst row = (ar, en, value) =>\n  `<tr><td style=\"padding:4px 8px;color:#6b7280\">${ar} / ${en}</td><td style=\"padding:4px 8px\"><b>${esc(value)}</b></td></tr>`;\nconst wrap = (ar, en) => `<div style=\"font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:8px;padding:20px\">\n<div dir=\"rtl\" style=\"text-align:right\">${ar}</div>\n<hr style=\"margin:18px 0;border:0;border-top:1px solid #e5e7eb\">\n<div dir=\"ltr\" style=\"text-align:left\">${en}</div>\n<p style=\"color:#9ca3af;font-size:12px\">Clinic Booking System - رسالة تلقائية / automated message</p></div>`;\nconst details = n => `<table>${row('الدكتور', 'Doctor', n.doctor_name)}${row('التخصص', 'Specialty', n.specialty)}${row('الموعد (بتوقيت القاهرة)', 'Time (Cairo)', n.start_at_local)}</table>`;\nconst link = n => {\n  const url = `${MANAGE_BASE_URL}?token=${encodeURIComponent(n.manage_token || '')}`;\n  return `<p><a href=\"${url}\">تعديل أو إلغاء الموعد / Reschedule or cancel</a></p>`;\n};\nconst agenda = n => {\n  let list = n.appointments;\n  if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = []; } }\n  if (!Array.isArray(list)) list = [];\n  const rows = list.map(a => `<tr><td style=\"padding:4px 8px\">${esc(a.time_local)}</td><td style=\"padding:4px 8px\">${esc(a.patient_name)}</td><td dir=\"ltr\" style=\"padding:4px 8px\">${esc(a.phone)}</td></tr>`).join('');\n  return `<table style=\"border-collapse:collapse;width:100%\"><tr><th>الوقت / Time</th><th>المريض / Patient</th><th>الهاتف / Phone</th></tr>${rows}</table>`;\n};\n\nconst T = {\n  confirmation: n => ({\n    subject: 'تأكيد حجزك | Appointment confirmed',\n    html: wrap(`<h2>تم تأكيد حجزك</h2><p>مرحبًا ${esc(n.patient_name)}،</p>${details(n)}${link(n)}`,\n               `<h2>Your appointment is confirmed</h2><p>Hello ${esc(n.patient_name)},</p>${details(n)}${link(n)}`) }),\n  reschedule: n => ({\n    subject: 'تم تعديل موعدك | Appointment rescheduled',\n    html: wrap(`<h2>تم تعديل موعدك</h2><p>مرحبًا ${esc(n.patient_name)}، هذا هو الموعد الجديد:</p>${details(n)}${link(n)}`,\n               `<h2>Your appointment was rescheduled</h2><p>Hello ${esc(n.patient_name)}, your new time:</p>${details(n)}${link(n)}`) }),\n  cancellation: n => ({\n    subject: 'تم إلغاء موعدك | Appointment cancelled',\n    html: wrap(`<h2>تم إلغاء موعدك</h2><p>مرحبًا ${esc(n.patient_name)}، تم إلغاء هذا الموعد:</p>${details(n)}`,\n               `<h2>Your appointment was cancelled</h2><p>Hello ${esc(n.patient_name)}, this appointment was cancelled:</p>${details(n)}`) }),\n  reminder_24h: n => ({\n    subject: 'تذكير بموعدك | Appointment reminder',\n    html: wrap(`<h2>تذكير: موعدك خلال 24 ساعة</h2><p>مرحبًا ${esc(n.patient_name)}،</p>${details(n)}${link(n)}`,\n               `<h2>Reminder: your appointment is coming up</h2><p>Hello ${esc(n.patient_name)},</p>${details(n)}${link(n)}`) }),\n  doctor_daily_agenda: n => ({\n    subject: `جدول اليوم ${n.agenda_date} | Daily agenda`,\n    html: wrap(`<h2>جدول مواعيدك - ${esc(n.agenda_date)}</h2><p>${esc(n.doctor_name)}</p>${agenda(n)}`,\n               `<h2>Your agenda - ${esc(n.agenda_date)}</h2><p>${esc(n.doctor_name)}</p>${agenda(n)}`) }),\n};\n\n// manage_token is used only inside the html link; it is never passed on as a field\nreturn $input.all().map(({ json: n }) => {\n  const build = T[n.notification_type];\n  const mail = build ? build(n) : { subject: 'Clinic notification', html: wrap('<p>إشعار</p>', '<p>Notification</p>') };\n  return { json: { notification_id: n.notification_id, notification_type: n.notification_type, to: n.recipient,\n                   subject: mail.subject, html: mail.html } };\n});"
+        "jsCode": "// WF05_Notifications > \"Build Email\" (Code node, Run Once for All Items)\n// Bilingual, email-safe design (tables + inline styles). Output fields are unchanged:\n// notification_id, notification_type, to, subject, html\nconst CLINIC = 'Automate & Elevate Clinic';\nconst MANAGE_BASE_URL = 'https://userx-101.github.io/Clinic-Booking/manage.html';\nconst SITE_URL = 'https://userx-101.github.io/Clinic-Booking/';\nconst BLUE = '#2563eb', INK = '#12233f', MUTE = '#5a6b85', LINE = '#dbe3ee';\nconst FONT = 'font-family:Tahoma,Arial,sans-serif;';\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst T = {\n  confirmation: { subject: 'تأكيد حجزك | Appointment confirmed', accent: '#17a88a', link: 'manage', code: true,\n    ar: ['تم تأكيد حجزك', 'حجزك مؤكد. هذه تفاصيله:'], en: ['Your appointment is confirmed', 'Here are your details:'] },\n  reschedule: { subject: 'تم تغيير موعدك | Appointment rescheduled', accent: BLUE, link: 'manage', code: true,\n    ar: ['تم تغيير موعدك', 'هذا هو موعدك الجديد:'], en: ['Your appointment was rescheduled', 'Your new time:'] },\n  cancellation: { subject: 'تم إلغاء موعدك | Appointment cancelled', accent: '#d9503f', link: 'site',\n    ar: ['تم إلغاء موعدك', 'تم إلغاء هذا الموعد:'], en: ['Your appointment was cancelled', 'This appointment was cancelled:'] },\n  reminder_24h: { subject: 'تذكير بموعدك | Appointment reminder', accent: BLUE, link: 'manage', code: true,\n    ar: ['تذكير بموعدك', 'موعدك خلال الـ 24 ساعة القادمة:'], en: ['Appointment reminder', 'Your appointment is within the next 24 hours:'] },\n  doctor_daily_agenda: { subject: n => `جدول اليوم ${n.agenda_date} | Daily agenda`, accent: BLUE, link: null,\n    ar: ['جدول مواعيد اليوم', ''], en: [\"Today's agenda\", ''] },\n};\nconst L = {\n  ar: { labels: ['الطبيب', 'التخصص', 'الموعد (بتوقيت القاهرة)'], head: ['الوقت', 'المريض', 'الهاتف'], manage: 'تغيير الموعد أو إلغاؤه', site: 'احجز موعدًا جديدًا' },\n  en: { labels: ['Doctor', 'Specialty', 'Time (Cairo)'], head: ['Time', 'Patient', 'Phone'], manage: 'Reschedule or cancel', site: 'Book a new appointment' },\n};\n\n// readable date: \"Wednesday, 16 December 2026 - 02:30 PM\"\nconst MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];\nconst DAYS_AR = ['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'];\nconst pretty = (s, lang) => {\n  const d = DateTime.fromFormat(String(s || ''), 'yyyy-MM-dd HH:mm', { zone: 'Africa/Cairo' });\n  if (!d.isValid) return String(s || '');\n  const time = d.toFormat('hh:mm') + (lang === 'ar' ? (d.hour < 12 ? ' ص' : ' م') : d.toFormat(' a'));\n  return lang === 'ar'\n    ? `${DAYS_AR[d.weekday - 1]} ${d.day} ${MONTHS_AR[d.month - 1]} ${d.year} - ${time}`\n    : `${d.toFormat('cccc, d LLLL yyyy')} - ${time}`;\n};\n\nconst rows = (n, lang, al) => [[L[lang].labels[0], n.doctor_name], [L[lang].labels[1], n.specialty], [L[lang].labels[2], pretty(n.start_at_local, lang)]]\n  .map(([k, v]) => `<tr><td style=\"padding:7px 0;color:${MUTE};font-size:14px;text-align:${al}\">${k}</td><td style=\"padding:7px 0;font-size:15px;font-weight:bold;color:${INK};text-align:${al}\"><span dir=\"ltr\">${esc(v)}</span></td></tr>`).join('');\nconst details = (n, lang, al) => `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:6px;border-top:1px solid ${LINE}\">${rows(n, lang, al)}</table>`;\nconst agenda = (n, lang, al) => {\n  const list = Array.isArray(n.appointments) ? n.appointments : JSON.parse(n.appointments || '[]');\n  const th = L[lang].head.map(h => `<th style=\"padding:8px;background:#f6f8fb;color:${MUTE};font-size:13px;text-align:${al}\">${h}</th>`).join('');\n  const tr = list.map(a => `<tr><td style=\"padding:8px;border-top:1px solid ${LINE};text-align:${al}\"><span dir=\"ltr\">${esc(a.time_local)}</span></td><td style=\"padding:8px;border-top:1px solid ${LINE};text-align:${al}\"><bdi>${esc(a.patient_name)}</bdi></td><td style=\"padding:8px;border-top:1px solid ${LINE};text-align:${al}\"><span dir=\"ltr\">${esc(a.phone)}</span></td></tr>`).join('');\n  return `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:10px;border:1px solid ${LINE};border-radius:10px;${FONT}font-size:14px;color:${INK}\"><tr>${th}</tr>${tr}</table>`;\n};\nconst button = (href, label, align) => `<table role=\"presentation\" align=\"${align}\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:18px\"><tr><td style=\"background:${BLUE};border-radius:10px\"><a href=\"${esc(href)}\" style=\"display:inline-block;padding:12px 22px;${FONT}font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none\">${label}</a></td></tr></table>`;\n\n// booking code box (confirmation email only)\nconst codeBox = (n, lang) => n.manage_token ? `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:16px\"><tr><td align=\"center\" style=\"background:#f6f8fb;border:1px dashed ${LINE};border-radius:10px;padding:12px\">\n<div style=\"font-size:12px;color:${MUTE};margin-bottom:6px;${FONT}\">${lang === 'ar' ? 'كود الحجز (احتفظ به لتعديل أو إلغاء الموعد)' : 'Booking code (keep it to reschedule or cancel)'}</div>\n<div dir=\"ltr\" style=\"font-family:Consolas,'Courier New',monospace;font-size:18px;font-weight:bold;letter-spacing:1px;color:${INK}\">${esc(n.manage_token)}</div></td></tr></table>` : '';\n\nconst section = (lang, n, t) => {\n  const rtl = lang === 'ar', al = rtl ? 'right' : 'left', [title, intro] = t[lang];\n  const isAgenda = n.notification_type === 'doctor_daily_agenda';\n  const greet = isAgenda ? `<bdi>${esc(n.doctor_name)}</bdi>` : (rtl ? `مرحبًا <bdi dir=\"ltr\" style=\"unicode-bidi:isolate\">${esc(n.patient_name)}</bdi>،` : `Hello ${esc(n.patient_name)},`);\n  const href = t.link === 'manage' ? `${MANAGE_BASE_URL}?token=${encodeURIComponent(n.manage_token || '')}` : t.link === 'site' ? SITE_URL : null;\n  return `<h2 style=\"margin:0 0 8px;font-size:22px;color:${t.accent}\">${title}</h2><p style=\"margin:0 0 6px;font-size:15px;color:${INK}\">${greet}</p>${intro ? `<p style=\"margin:0;font-size:15px;color:${MUTE}\">${intro}</p>` : ''}${isAgenda ? agenda(n, lang, al) : details(n, lang, al)}${t.code && !isAgenda ? codeBox(n, lang) : ''}${href ? button(href, L[lang][t.link], al) : ''}`;\n};\nconst wrap = (accent, ar, en) => `<!doctype html><html><body style=\"margin:0;padding:0;background:#f6f8fb\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f6f8fb\"><tr><td align=\"center\" style=\"padding:24px 12px\">\n<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:560px;background:#ffffff;border:1px solid ${LINE};border-radius:16px;overflow:hidden\">\n<tr><td style=\"background:${BLUE};padding:18px 24px\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"width:34px;height:34px;background:#ffffff;border-radius:10px;text-align:center;color:${BLUE};font-size:24px;font-weight:bold;line-height:34px;${FONT}\">+</td><td style=\"padding-left:12px;${FONT}font-size:18px;font-weight:bold;color:#ffffff\">${esc(CLINIC)}</td></tr></table></td></tr>\n<tr><td style=\"height:4px;background:${accent};font-size:0;line-height:0\">&nbsp;</td></tr>\n<tr><td dir=\"rtl\" style=\"padding:24px 24px 18px;${FONT}text-align:right\">${ar}</td></tr>\n<tr><td style=\"padding:0 24px\"><div style=\"border-top:1px solid ${LINE};font-size:0;line-height:0\">&nbsp;</div></td></tr>\n<tr><td dir=\"ltr\" style=\"padding:18px 24px 24px;${FONT}text-align:left\">${en}</td></tr>\n<tr><td style=\"background:#f6f8fb;padding:14px 24px;${FONT}font-size:12px;color:${MUTE};text-align:center\">رسالة تلقائية · Automated message · بيانات تجريبية · Demo data</td></tr>\n</table></td></tr></table></body></html>`;\n\nreturn $input.all().map(({ json: n }) => {\n  const t = T[n.notification_type];\n  if (!t) return { json: { notification_id: n.notification_id, notification_type: n.notification_type, to: n.recipient, subject: 'Clinic notification', html: wrap(BLUE, '<p>إشعار</p>', '<p>Notification</p>') } };\n  const subject = typeof t.subject === 'function' ? t.subject(n) : t.subject;\n  return { json: { notification_id: n.notification_id, notification_type: n.notification_type, to: n.recipient, subject,\n    html: wrap(t.accent, section('ar', n, t), section('en', n, t)) } };\n});"
       },
-      "id": "41d4ff48-62c8-4aee-97b8-998c56ab9155",
+      "id": "0f9b4b6f-5f41-4b1d-ba36-4767f3710765",
       "name": "Build Email",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        480,
-        0
+        -512,
+        64
       ]
-    },
-    {
-      "parameters": {
-        "fromEmail": "Clinic Booking <YOUR_EMAIL@gmail.com>",
-        "toEmail": "={{ $json.to }}",
-        "subject": "={{ $json.subject }}",
-        "emailFormat": "html",
-        "html": "={{ $json.html }}",
-        "options": {
-          "appendAttribution": false
-        }
-      },
-      "id": "e4832cb4-271a-433e-979e-b9bfa7d18160",
-      "name": "Send Email",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
-      "position": [
-        720,
-        0
-      ],
-      "credentials": {
-        "smtp": {
-          "name": "Clinic SMTP"
-        }
-      },
-      "retryOnFail": false,
-      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -89,13 +62,13 @@
           "queryReplacement": "={{ [ $('Build Email').item.json.notification_id ] }}"
         }
       },
-      "id": "29bc6fb1-4ae6-4132-8f83-1efbf3074b64",
+      "id": "ebd5677c-40d4-4f38-b88b-17cda9adf341",
       "name": "Mark Sent",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        980,
-        -80
+        0,
+        0
       ],
       "credentials": {
         "postgres": {
@@ -111,19 +84,44 @@
           "queryReplacement": "={{ [ $('Build Email').item.json.notification_id, String($json.error?.message ?? $json.error ?? 'send failed').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g, '[email]').slice(0, 200) ] }}"
         }
       },
-      "id": "4c709478-b56b-407c-97cf-3ede9430ea62",
+      "id": "8159b423-cfd5-4021-8375-58d51544eb05",
       "name": "Mark Failed or Retry",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        980,
-        100
+        0,
+        192
       ],
       "credentials": {
         "postgres": {
           "name": "Clinic Postgres"
         }
       }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -304,
+        80
+      ],
+      "id": "ca8de74a-4543-45e7-a6d4-bfc11e993f47",
+      "name": "Send a message",
+      "webhookId": "8c54356f-f845-45c5-9015-ed606cfc72ac",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueErrorOutput"
     }
   ],
   "connections": {
@@ -153,14 +151,14 @@
       "main": [
         [
           {
-            "node": "Send Email",
+            "node": "Send a message",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Send Email": {
+    "Send a message": {
       "main": [
         [
           {
@@ -179,10 +177,17 @@
       ]
     }
   },
+  "active": true,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Africa/Cairo",
-    "executionTimeout": 120,
-    "saveDataErrorExecution": "all"
-  }
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "ZgqehPG1cbQg1bsb",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": []
 }

@@ -5,27 +5,26 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "89caa455-d061-41e0-a112-8bf4b92e68cf",
+      "id": "b1993be8-de91-4c73-9d9a-65087c43ffb4",
       "name": "Start",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        0,
-        300
+        -1456,
+        224
       ]
     },
     {
       "parameters": {
-        "jsCode": "const i = $input.first().json;\nconst ACTIONS = ['book', 'reschedule', 'cancel'];\nreturn [{ json: {\n  action: ACTIONS.includes(i.action) ? i.action : 'invalid',\n  source: i.source === 'form' ? 'form' : 'api',\n  payload: i.payload && typeof i.payload === 'object' ? i.payload : {},\n} }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "const i = $input.first().json;\nconst ACTIONS = ['book', 'reschedule', 'cancel'];\nreturn [{ json: {\n  action: ACTIONS.includes(i.action) ? i.action : 'invalid',\n  source: i.source === 'form' ? 'form' : 'api',\n  payload: i.payload && typeof i.payload === 'object' ? i.payload : {},\n} }];"
       },
-      "id": "ac94adee-058a-43e3-a538-360e92b88152",
+      "id": "edf6ac7b-e3d0-460b-93d1-48085fa9bcfd",
       "name": "Normalize Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
-        300
+        -1248,
+        224
       ]
     },
     {
@@ -111,13 +110,13 @@
           "renameFallbackOutput": "invalid"
         }
       },
-      "id": "b4f48922-45a2-486c-b0cb-b01cd375f5fe",
+      "id": "0e08a93b-6d0d-4fda-9402-0df6d32ada63",
       "name": "Route by Action",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        440,
-        300
+        -1024,
+        224
       ]
     },
     {
@@ -128,13 +127,13 @@
           "queryReplacement": "={{ [ $json.payload.patient.full_name, $json.payload.patient.phone, $json.payload.patient.email, $json.payload.doctor_id, $json.payload.start_at, $json.payload.idempotency_key, $json.source ] }}"
         }
       },
-      "id": "24b151d4-a24a-420a-8f39-9ad15c74796e",
+      "id": "66503a0b-def0-40e8-a301-9ef33b2da1ef",
       "name": "Call book_appointment",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        700,
-        100
+        -768,
+        32
       ],
       "credentials": {
         "postgres": {
@@ -151,13 +150,13 @@
           "queryReplacement": "={{ [ $json.payload.manage_token, $json.payload.new_start_at ] }}"
         }
       },
-      "id": "94bb6b10-669a-49c8-b30b-87e1762e9ae9",
+      "id": "730e348d-df41-4029-9316-9abccb6c13fb",
       "name": "Call reschedule_appointment",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        700,
-        300
+        -768,
+        224
       ],
       "credentials": {
         "postgres": {
@@ -174,13 +173,13 @@
           "queryReplacement": "={{ [ $json.payload.manage_token, $json.payload.reason ?? null ] }}"
         }
       },
-      "id": "fa1c4653-351f-46b7-b644-33657103a8b4",
+      "id": "003c42b0-41ae-45f0-8963-4e37b28de3b4",
       "name": "Call cancel_appointment",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        700,
-        500
+        -768,
+        432
       ],
       "credentials": {
         "postgres": {
@@ -191,44 +190,41 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{ json: { success: false, data: null, error: {\n  code: 'ERROR_VALIDATION', message: 'Invalid or missing fields.',\n  details: { fields: [{ field: 'action', problem: 'must be book, reschedule or cancel' }] },\n} } }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "return [{ json: { success: false, data: null, error: {\n  code: 'ERROR_VALIDATION', message: 'Invalid or missing fields.',\n  details: { fields: [{ field: 'action', problem: 'must be book, reschedule or cancel' }] },\n} } }];"
       },
-      "id": "0c54b4ec-d280-41da-8448-d5225df4e374",
+      "id": "d23ff810-e608-4901-b09b-5c8cd42b610e",
       "name": "Invalid Action Envelope",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        700,
-        700
+        -768,
+        624
       ]
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json.result;\nconst r = typeof raw === 'string' ? JSON.parse(raw) : raw;\nconst input = $('Normalize Input').first().json;\n\n// DB returns UTC; we return Cairo time (not a fixed +02:00)\nconst cairo = v => DateTime.fromISO(String(v), { setZone: true }).setZone('Africa/Cairo').toISO({ suppressMilliseconds: true });\n\n// Member 2's DB error codes -> the team's envelope codes (what WF01 maps to HTTP status)\nconst CODE_MAP = {\n  SLOT_UNAVAILABLE: 'SLOT_UNAVAILABLE',\n  OUTSIDE_WORKING_HOURS: 'OUTSIDE_WORKING_HOURS',\n  DOCTOR_TIME_OFF: 'OUTSIDE_WORKING_HOURS',\n  PAST_START: 'PAST_TIME',\n  DOCTOR_NOT_FOUND: 'NOT_FOUND',\n  TOKEN_NOT_FOUND: 'NOT_FOUND',\n  DOCTOR_INACTIVE: 'DOCTOR_INACTIVE',\n  INVALID_INPUT: 'ERROR_VALIDATION',\n  SAME_SLOT: 'ERROR_VALIDATION',\n  INVALID_STATUS: 'INVALID_STATUS_TRANSITION',\n  APPOINTMENT_PASSED: 'INVALID_STATUS_TRANSITION',\n};\n// These DB codes should trigger \"offer other times\"\nconst OFFER_ALTERNATIVES = ['SLOT_UNAVAILABLE', 'OUTSIDE_WORKING_HOURS', 'DOCTOR_TIME_OFF'];\n\nif (!r || typeof r.ok !== 'boolean') {\n  return [{ json: { kind: 'other', envelope: { success: false, data: null,\n    error: { code: 'INTERNAL_ERROR', message: 'Unexpected database response.' } } } }];\n}\n\nif (r.ok) {\n  // manage_token is stripped here - it only reaches the patient by email\n  return [{ json: {\n    kind: r.is_duplicate ? 'other' : 'success', // duplicate request is not synced again\n    appointment_id: r.appointment_id,\n    envelope: { success: true, error: null, data: {\n      appointment_id: r.appointment_id, status: r.status, doctor_id: r.doctor_id,\n      start_at: cairo(r.start_at), end_at: cairo(r.end_at), is_duplicate: !!r.is_duplicate,\n    } },\n  } }];\n}\n\nconst envelope = { success: false, data: null,\n  error: { code: CODE_MAP[r.error_code] || r.error_code || 'INTERNAL_ERROR', message: r.message } };\n\nif (OFFER_ALTERNATIVES.includes(r.error_code)) {\n  const doctor_id = r.doctor_id ?? input.payload.doctor_id ?? null; // null on reschedule -> looked up by token next\n  const startStr = input.payload.start_at ?? input.payload.new_start_at;\n  const date = DateTime.fromISO(String(startStr), { setZone: true }).setZone('Africa/Cairo').toISODate();\n  return [{ json: { kind: 'slot_unavailable', envelope, doctor_id, date, limit: 3 } }];\n}\nreturn [{ json: { kind: 'other', envelope } }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "const raw = $input.first().json.result;\nconst r = typeof raw === 'string' ? JSON.parse(raw) : raw;\nconst input = $('Normalize Input').first().json;\n\n// DB returns UTC; we return Cairo time (not a fixed +02:00)\nconst cairo = v => DateTime.fromISO(String(v), { setZone: true }).setZone('Africa/Cairo').toISO({ suppressMilliseconds: true });\n\n// DB error codes -> the team's envelope codes (what WF01 maps to HTTP status)\nconst CODE_MAP = {\n  SLOT_UNAVAILABLE: 'SLOT_UNAVAILABLE',\n  ALREADY_BOOKED: 'ALREADY_BOOKED',\n  OUTSIDE_WORKING_HOURS: 'OUTSIDE_WORKING_HOURS',\n  DOCTOR_TIME_OFF: 'OUTSIDE_WORKING_HOURS',\n  PAST_TIME: 'PAST_TIME',\n  PAST_START: 'PAST_TIME',\n  NOT_FOUND: 'NOT_FOUND',\n  DOCTOR_NOT_FOUND: 'NOT_FOUND',\n  TOKEN_NOT_FOUND: 'NOT_FOUND',\n  DOCTOR_INACTIVE: 'DOCTOR_INACTIVE',\n  RATE_LIMITED: 'RATE_LIMITED',\n  INVALID_INPUT: 'ERROR_VALIDATION',\n  SAME_SLOT: 'ERROR_VALIDATION',\n  INVALID_STATUS: 'INVALID_STATUS_TRANSITION',\n  INVALID_STATUS_TRANSITION: 'INVALID_STATUS_TRANSITION',\n  APPOINTMENT_PASSED: 'INVALID_STATUS_TRANSITION',\n};\n// These DB codes should trigger \"offer other times\"\nconst OFFER_ALTERNATIVES = ['SLOT_UNAVAILABLE', 'OUTSIDE_WORKING_HOURS', 'DOCTOR_TIME_OFF'];\n\nif (!r || typeof r.ok !== 'boolean') {\n  return [{ json: { kind: 'other', envelope: { success: false, data: null,\n    error: { code: 'INTERNAL_ERROR', message: 'Unexpected database response.' } } } }];\n}\n\nif (r.ok) {\n  // manage_token is returned ONLY for a NEW booking (shown on the page + in the confirmation email)\n  return [{ json: {\n    kind: r.is_duplicate ? 'other' : 'success', // duplicate request is not synced again\n    appointment_id: r.appointment_id,\n    envelope: { success: true, error: null, data: {\n      appointment_id: r.appointment_id, status: r.status, doctor_id: r.doctor_id,\n      start_at: cairo(r.start_at), end_at: cairo(r.end_at), is_duplicate: !!r.is_duplicate,\n      ...(input.action === 'book' && !r.is_duplicate && r.manage_token ? { manage_token: r.manage_token } : {}),\n    } },\n  } }];\n}\n\nconst envelope = { success: false, data: null,\n  error: { code: CODE_MAP[r.error_code] || r.error_code || 'INTERNAL_ERROR', message: r.message } };\n\nif (OFFER_ALTERNATIVES.includes(r.error_code)) {\n  const doctor_id = r.doctor_id ?? input.payload.doctor_id ?? null; // null on reschedule -> looked up by token next\n  const startStr = input.payload.start_at ?? input.payload.new_start_at;\n  const date = DateTime.fromISO(String(startStr), { setZone: true }).setZone('Africa/Cairo').toISODate();\n  return [{ json: { kind: 'slot_unavailable', envelope, doctor_id, date, limit: 3 } }];\n}\nreturn [{ json: { kind: 'other', envelope } }];"
       },
-      "id": "db655ba6-18e9-448d-9761-893d1d35832f",
+      "id": "ba453a65-820d-4040-b363-38e85bfad751",
       "name": "Map Result to Envelope",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        980,
-        200
+        -480,
+        128
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Don't send SQL details to the client (they stay in the n8n execution log)\nreturn [{ json: { success: false, data: null,\n  error: { code: 'DATABASE_ERROR', message: 'Database unavailable. Please try again.' } } }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "// Don't send SQL details to the client (they stay in the n8n execution log)\nreturn [{ json: { success: false, data: null,\n  error: { code: 'DATABASE_ERROR', message: 'Database unavailable. Please try again.' } } }];"
       },
-      "id": "62da8aad-0798-4f6a-8af7-397b219acf22",
+      "id": "5ec7bb3e-5196-4906-9b98-50adb24cb128",
       "name": "Build Database Error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        980,
-        520
+        -480,
+        448
       ]
     },
     {
@@ -290,18 +286,17 @@
           "renameFallbackOutput": "other"
         }
       },
-      "id": "74d24680-d43e-414a-b9ba-95c2050fd54b",
+      "id": "730f2f3d-6f6d-489b-9fb8-230f83c6c649",
       "name": "Result Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1220,
-        200
+        -240,
+        128
       ]
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
           "value": "REPLACE_WITH_WF04_Sub_Sync_Calendar_ID",
@@ -312,13 +307,13 @@
           "waitForSubWorkflow": false
         }
       },
-      "id": "c4b228c0-2416-4395-a657-31507ad42175",
+      "id": "9595d6c4-698a-40d6-aeb9-c751659a4f8c",
       "name": "Sync Calendar",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        1460,
-        80
+        0,
+        0
       ],
       "disabled": true,
       "onError": "continueRegularOutput",
@@ -326,52 +321,59 @@
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "REPLACE_WITH_WF03_Availability_ID",
-          "mode": "id"
+          "value": "FMWTkdrjTXjw0fi0",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/FMWTkdrjTXjw0fi0",
+          "cachedResultName": "WF03_Availability"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
         },
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "5861a96a-4581-4f78-bf28-d6e9b025e879",
+      "id": "38c1d3a0-8cb5-4d61-92f6-10ac729f6775",
       "name": "Get Alternatives",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        1780,
-        260
+        320,
+        192
       ],
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "const env = $('Map Result to Envelope').first().json.envelope;\nconst res = $input.first().json; // envelope returned from WF03\nconst alternatives = res.success && res.data && Array.isArray(res.data.slots)\n  ? res.data.slots.slice(0, 3) : [];\nenv.error.details = { alternatives };\nreturn [{ json: env }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "const env = $('Map Result to Envelope').first().json.envelope;\nconst res = $input.first().json; // envelope returned from WF03\nconst alternatives = res.success && res.data && Array.isArray(res.data.slots)\n  ? res.data.slots.slice(0, 3) : [];\nenv.error.details = { alternatives };\nreturn [{ json: env }];"
       },
-      "id": "5476b0cc-af21-4e00-9588-8c86f9542da9",
+      "id": "3d0110f7-6c5f-47a2-90f9-fdb82a20133e",
       "name": "Attach Alternatives",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1960,
-        260
+        512,
+        192
       ]
     },
     {
       "parameters": {
-        "jsCode": "return [{ json: $('Map Result to Envelope').first().json.envelope }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "return [{ json: $('Map Result to Envelope').first().json.envelope }];"
       },
-      "id": "13bdc270-d95f-4bd5-9e6d-946733cbf4dd",
+      "id": "d4e5ef8c-635e-4c5d-89db-dd38067d3058",
       "name": "Unwrap Envelope",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1960,
-        440
+        512,
+        368
       ]
     },
     {
@@ -382,35 +384,34 @@
           "queryReplacement": "={{ [ String($('Normalize Input').first().json.payload.manage_token ?? '') ] }}"
         }
       },
-      "id": "96b99e0e-3b93-4275-8b69-b51724e14503",
+      "id": "c1f0d6dd-4075-497f-bb39-4dbc6fe95d78",
       "name": "Get Appointment Doctor",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1460,
-        260
+        0,
+        192
       ],
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "name": "Clinic Postgres"
         }
       },
-      "alwaysOutputData": true,
       "onError": "continueRegularOutput",
       "notes": "Reschedule errors don't carry doctor_id, so find it by token. For book this returns nothing (harmless)."
     },
     {
       "parameters": {
-        "jsCode": "const m = $('Map Result to Envelope').first().json;\nconst row = $input.first().json;\nconst doctor_id = m.doctor_id ?? row.doctor_id ?? null;\nreturn [{ json: { doctor_id, date: m.date, limit: 3 } }];",
-        "mode": "runOnceForAllItems"
+        "jsCode": "const m = $('Map Result to Envelope').first().json;\nconst row = $input.first().json;\nconst doctor_id = m.doctor_id ?? row.doctor_id ?? null;\nreturn [{ json: { doctor_id, date: m.date, limit: 3 } }];"
       },
-      "id": "00189a9e-a657-4221-8a87-04d019f366ca",
+      "id": "006395d9-31f1-46c5-8fd8-60f35d7517a5",
       "name": "Prepare Alternatives Request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1620,
-        260
+        160,
+        192
       ]
     }
   ],
@@ -604,9 +605,17 @@
       ]
     }
   },
+  "active": true,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Africa/Cairo"
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "ZgqehPG1cbQg1bsb",
+    "callerPolicy": "workflowsFromSameOwner"
   },
-  "active": false
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": []
 }

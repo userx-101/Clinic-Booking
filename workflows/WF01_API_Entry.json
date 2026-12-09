@@ -1,0 +1,681 @@
+{
+  "name": "WF01_API_Entry",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clinic/doctors",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5678"
+        }
+      },
+      "id": "896f816a-755b-40f1-805d-1cc8ed0f67e0",
+      "name": "Webhook GET doctors",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Clinic API Key"
+        }
+      },
+      "webhookId": "97f8c09f-5255-4ba2-9521-6c12a45c5a2b"
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clinic/availability",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5678"
+        }
+      },
+      "id": "b6392cda-ac51-407b-adeb-9dfacf5869ff",
+      "name": "Webhook GET availability",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Clinic API Key"
+        }
+      },
+      "webhookId": "dfbaddb0-93fe-4401-99d3-f5e9567f1c7f"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinic/appointments",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5678"
+        }
+      },
+      "id": "652d8a65-1800-426a-923b-f489b4e5e5e9",
+      "name": "Webhook POST appointments",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        280
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Clinic API Key"
+        }
+      },
+      "webhookId": "f454707e-1889-488e-8eff-d34a3ed45001"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinic/appointments/reschedule",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5678"
+        }
+      },
+      "id": "8be0088a-aa3b-4993-b885-118667ed6d7c",
+      "name": "Webhook POST reschedule",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        420
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Clinic API Key"
+        }
+      },
+      "webhookId": "47a4c029-9c94-45e5-8337-b57cf461dc10"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinic/appointments/cancel",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5678"
+        }
+      },
+      "id": "41fdb6b8-180a-45f1-8984-22ef92fe9734",
+      "name": "Webhook POST cancel",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        560
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Clinic API Key"
+        }
+      },
+      "webhookId": "8a5586aa-8421-4b2b-8a7e-564618441cf1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate Request - shape checks only (no booking logic here)\nconst req = $input.first().json;\nconst url = String(req.webhookUrl || '');\nconst path = (url.split('/clinic/')[1] || '').split('?')[0].replace(/\\/+$/, '');\nconst ROUTES = {\n  'doctors': 'doctors',\n  'availability': 'availability',\n  'appointments': 'book',\n  'appointments/reschedule': 'reschedule',\n  'appointments/cancel': 'cancel',\n};\nconst route = ROUTES[path] || 'unknown';\nconst body = req.body && typeof req.body === 'object' ? req.body : {};\nconst query = req.query || {};\nconst fields = [];\nconst bad = (field, problem) => fields.push({ field, problem });\nconst RE = {\n  uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,\n  phone: /^\\+20(10|11|12|15)\\d{8}$/,\n  email: /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/,\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  token: /^[A-Za-z0-9]{32}$/,\n  isoOffset: /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$/,\n};\nconst isDate = s => typeof s === 'string' && RE.date.test(s) && DateTime.fromISO(s).isValid;\n// a time without an offset is rejected (we can't know its timezone)\nconst isIsoOffset = s => typeof s === 'string' && RE.isoOffset.test(s) && DateTime.fromISO(s, { setZone: true }).isValid;\nconst posInt = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };\n\nlet request = {};\nif (route === 'unknown') {\n  bad('path', 'unknown endpoint');\n} else if (route === 'availability') {\n  const doctor_id = posInt(query.doctor_id);\n  if (!doctor_id) bad('doctor_id', 'must be a positive integer');\n  if (!isDate(query.date)) bad('date', 'must be YYYY-MM-DD');\n  let limit = 10;\n  if (query.limit !== undefined) {\n    const l = posInt(query.limit);\n    if (!l || l > 50) bad('limit', 'must be an integer between 1 and 50');\n    else limit = l;\n  }\n  request = { doctor_id, date: query.date, limit };\n} else if (route === 'book') {\n  const p = body.patient && typeof body.patient === 'object' ? body.patient : {};\n  if (!RE.uuid.test(String(body.idempotency_key || ''))) bad('idempotency_key', 'required UUID');\n  const full_name = String(p.full_name || '').trim();\n  if (full_name.length < 3 || full_name.length > 100) bad('patient.full_name', '3 to 100 characters');\n  const phone = String(p.phone || '').trim();\n  if (!RE.phone.test(phone)) bad('patient.phone', 'Egyptian E.164, e.g. +201001234567');\n  const email = String(p.email || '').trim().toLowerCase();\n  if (!RE.email.test(email) || email.length > 254) bad('patient.email', 'required, valid email');\n  const doctor_id = posInt(body.doctor_id);\n  if (!doctor_id) bad('doctor_id', 'must be a positive integer');\n  if (!isIsoOffset(body.start_at)) bad('start_at', 'ISO 8601 with offset, e.g. 2026-12-20T17:00:00+02:00');\n  request = { idempotency_key: body.idempotency_key, patient: { full_name, phone, email }, doctor_id, start_at: body.start_at };\n} else if (route === 'reschedule') {\n  if (!RE.token.test(String(body.manage_token || ''))) bad('manage_token', 'required 32 characters');\n  if (!isIsoOffset(body.new_start_at)) bad('new_start_at', 'ISO 8601 with offset');\n  request = { manage_token: body.manage_token, new_start_at: body.new_start_at };\n} else if (route === 'cancel') {\n  if (!RE.token.test(String(body.manage_token || ''))) bad('manage_token', 'required 32 characters');\n  if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.length > 200)) bad('reason', 'text up to 200 characters');\n  request = { manage_token: body.manage_token, reason: body.reason ?? null };\n}\n\nif (fields.length) {\n  return [{ json: { valid: false, route, envelope: {\n    success: false, data: null,\n    error: { code: 'ERROR_VALIDATION', message: 'Invalid or missing fields.', details: { fields } },\n  } } }];\n}\nreturn [{ json: { valid: true, route, request } }];"
+      },
+      "id": "ff319b96-3191-481e-9551-d2c48b8ec4c7",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a7105e49-1891-4362-ac0a-0b61ab0dd971",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "996b512b-f59a-495e-adb5-275701fcc059",
+      "name": "Is Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        540,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8e743d30-2384-4f7b-bc65-d890add0ff99",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "doctors",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "doctors"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "abf08f27-2396-477c-b413-685bcc45fe87",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "availability",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "availability"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7d4fa90e-61dd-4301-8d8c-0e773a67844b",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cancel"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "90897618-d75d-4dac-b8bf-f1b51d79aa3a",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "reschedule",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reschedule"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0f36ef8a-7ddf-409b-9897-ee463eb2af86",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "book",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "book"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e9b7d547-89d8-4e59-a3e4-a3546a2ae909",
+      "name": "Route by Endpoint",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        780,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "WF02_Sub_Get_Doctors"
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "042c4207-4d27-4122-bd35-3bac15db8bdc",
+      "name": "Call WF02 Get Doctors",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1060,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1d40db3f-ddcf-4aa7-9a86-979059a30d0f",
+              "name": "doctor_id",
+              "value": "={{ $json.request.doctor_id }}",
+              "type": "number"
+            },
+            {
+              "id": "c83814ac-6893-4755-bbdf-ee03a1125007",
+              "name": "date",
+              "value": "={{ $json.request.date }}",
+              "type": "string"
+            },
+            {
+              "id": "e76094a6-1be0-4ed1-946c-3f1996b3c6cf",
+              "name": "limit",
+              "value": "={{ $json.request.limit }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b6c69b4-2aac-49b1-bf8e-37f8bc076e9d",
+      "name": "Prepare WF03 Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1060,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "WF03_Availability"
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "3ad083a3-ce03-452f-91aa-5ef592d17485",
+      "name": "Call WF03 Availability",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1300,
+        160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0604c11-8b86-4782-ab2c-6a17305b7278",
+              "name": "action",
+              "value": "={{ $json.route }}",
+              "type": "string"
+            },
+            {
+              "id": "fffc6ed6-7a16-4937-a7eb-3143680b18a7",
+              "name": "source",
+              "value": "api",
+              "type": "string"
+            },
+            {
+              "id": "e8fcc3b2-8150-4e93-b4c8-ed09b7720a41",
+              "name": "payload",
+              "value": "={{ $json.request }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cf4a2998-7a35-4f1b-9b98-92b6694565e2",
+      "name": "Prepare WF04 Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1060,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "WF04_Appointment_Management"
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "e5d2278e-56d1-41fd-9390-3d9fb86898f4",
+      "name": "Call WF04 Appointment Management",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1300,
+        340
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format HTTP Response - turns any result into envelope + HTTP status\nconst item = $input.first().json;\nconst route = $('Validate Request').first().json.route;\n\nlet env;\nif (item.valid === false) env = item.envelope;                 // validation failed\nelse if (typeof item.success === 'boolean') env = item;        // ready envelope from a sub-workflow\nelse env = { success: false, data: null,\n  error: { code: 'INTERNAL_ERROR', message: 'Unexpected response from workflow.' } };\n\nconst STATUS = {\n  ERROR_VALIDATION: 400, VALIDATION_ERROR: 400,\n  NOT_FOUND: 404, SLOT_UNAVAILABLE: 409, UNAVAILABLE_SLOT: 409,\n  DOCTOR_INACTIVE: 422, PAST_TIME: 422, TIME_PAST: 422,\n  OUTSIDE_WORKING_HOURS: 422, INVALID_STATUS_TRANSITION: 422, TRANSITION_STATUS_INVALID: 422,\n  RATE_LIMITED: 429, LIMITED_RATE: 429,\n  DATABASE_ERROR: 500, ERROR_DATABASE: 500, INTERNAL_ERROR: 500, ERROR_INTERNAL: 500,\n};\nlet status;\nif (env.success) status = (route === 'book' && env.data && env.data.is_duplicate === false) ? 201 : 200;\nelse status = STATUS[env.error && env.error.code] || 500;\n\n// last protection: manage_token must never leave through the API\nif (env.data && typeof env.data === 'object') delete env.data.manage_token;\n\nreturn [{ json: {\n  status_code: status,\n  envelope: { success: !!env.success, data: env.data ?? null, error: env.error ?? null },\n} }];"
+      },
+      "id": "3ad6aff6-11c0-44f9-9566-ab979c656f86",
+      "name": "Format HTTP Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.envelope }}",
+        "options": {
+          "responseCode": "={{ $json.status_code }}"
+        }
+      },
+      "id": "c59d09ca-ed8e-4fe4-a64e-1a69bab49353",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1820,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook GET doctors": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook GET availability": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook POST appointments": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook POST reschedule": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook POST cancel": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "Route by Endpoint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format HTTP Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Endpoint": {
+      "main": [
+        [
+          {
+            "node": "Call WF02 Get Doctors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare WF03 Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare WF04 Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare WF04 Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare WF04 Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call WF02 Get Doctors": {
+      "main": [
+        [
+          {
+            "node": "Format HTTP Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WF03 Input": {
+      "main": [
+        [
+          {
+            "node": "Call WF03 Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call WF03 Availability": {
+      "main": [
+        [
+          {
+            "node": "Format HTTP Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WF04 Input": {
+      "main": [
+        [
+          {
+            "node": "Call WF04 Appointment Management",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call WF04 Appointment Management": {
+      "main": [
+        [
+          {
+            "node": "Format HTTP Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format HTTP Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo",
+    "executionTimeout": 120,
+    "saveDataErrorExecution": "all"
+  }
+}

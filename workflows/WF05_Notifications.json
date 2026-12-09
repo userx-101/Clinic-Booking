@@ -1,0 +1,188 @@
+{
+  "name": "WF05_Notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "0a13bd6e-698f-4f97-9a99-2f95412dd3a8",
+      "name": "Every Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select v.notification_id, v.notification_type, v.recipient, v.attempts,\n       v.patient_name, v.doctor_name, v.specialty, v.start_at_local, v.manage_token,\n       v.agenda_date, v.appointments\nfrom v_notification_outbox v\nwhere v.notification_id in (select claim_notifications(20));",
+        "options": {}
+      },
+      "id": "dff2bca0-1f9a-444e-b99f-a70234319c8e",
+      "name": "Claim and Read Outbox",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Email - one template for all notification types, Arabic + English in the same message\nconst MANAGE_BASE_URL = 'http://localhost:5678/form/clinic-manage'; // optional manage form - change when you build it (HTTPS in production)\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst row = (ar, en, value) =>\n  `<tr><td style=\"padding:4px 8px;color:#6b7280\">${ar} / ${en}</td><td style=\"padding:4px 8px\"><b>${esc(value)}</b></td></tr>`;\nconst wrap = (ar, en) => `<div style=\"font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:8px;padding:20px\">\n<div dir=\"rtl\" style=\"text-align:right\">${ar}</div>\n<hr style=\"margin:18px 0;border:0;border-top:1px solid #e5e7eb\">\n<div dir=\"ltr\" style=\"text-align:left\">${en}</div>\n<p style=\"color:#9ca3af;font-size:12px\">Clinic Booking System - رسالة تلقائية / automated message</p></div>`;\nconst details = n => `<table>${row('الدكتور', 'Doctor', n.doctor_name)}${row('التخصص', 'Specialty', n.specialty)}${row('الموعد (بتوقيت القاهرة)', 'Time (Cairo)', n.start_at_local)}</table>`;\nconst link = n => {\n  const url = `${MANAGE_BASE_URL}?token=${encodeURIComponent(n.manage_token || '')}`;\n  return `<p><a href=\"${url}\">تعديل أو إلغاء الموعد / Reschedule or cancel</a></p>`;\n};\nconst agenda = n => {\n  let list = n.appointments;\n  if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = []; } }\n  if (!Array.isArray(list)) list = [];\n  const rows = list.map(a => `<tr><td style=\"padding:4px 8px\">${esc(a.time_local)}</td><td style=\"padding:4px 8px\">${esc(a.patient_name)}</td><td dir=\"ltr\" style=\"padding:4px 8px\">${esc(a.phone)}</td></tr>`).join('');\n  return `<table style=\"border-collapse:collapse;width:100%\"><tr><th>الوقت / Time</th><th>المريض / Patient</th><th>الهاتف / Phone</th></tr>${rows}</table>`;\n};\n\nconst T = {\n  confirmation: n => ({\n    subject: 'تأكيد حجزك | Appointment confirmed',\n    html: wrap(`<h2>تم تأكيد حجزك</h2><p>مرحبًا ${esc(n.patient_name)}،</p>${details(n)}${link(n)}`,\n               `<h2>Your appointment is confirmed</h2><p>Hello ${esc(n.patient_name)},</p>${details(n)}${link(n)}`) }),\n  reschedule: n => ({\n    subject: 'تم تعديل موعدك | Appointment rescheduled',\n    html: wrap(`<h2>تم تعديل موعدك</h2><p>مرحبًا ${esc(n.patient_name)}، هذا هو الموعد الجديد:</p>${details(n)}${link(n)}`,\n               `<h2>Your appointment was rescheduled</h2><p>Hello ${esc(n.patient_name)}, your new time:</p>${details(n)}${link(n)}`) }),\n  cancellation: n => ({\n    subject: 'تم إلغاء موعدك | Appointment cancelled',\n    html: wrap(`<h2>تم إلغاء موعدك</h2><p>مرحبًا ${esc(n.patient_name)}، تم إلغاء هذا الموعد:</p>${details(n)}`,\n               `<h2>Your appointment was cancelled</h2><p>Hello ${esc(n.patient_name)}, this appointment was cancelled:</p>${details(n)}`) }),\n  reminder_24h: n => ({\n    subject: 'تذكير بموعدك | Appointment reminder',\n    html: wrap(`<h2>تذكير: موعدك خلال 24 ساعة</h2><p>مرحبًا ${esc(n.patient_name)}،</p>${details(n)}${link(n)}`,\n               `<h2>Reminder: your appointment is coming up</h2><p>Hello ${esc(n.patient_name)},</p>${details(n)}${link(n)}`) }),\n  doctor_daily_agenda: n => ({\n    subject: `جدول اليوم ${n.agenda_date} | Daily agenda`,\n    html: wrap(`<h2>جدول مواعيدك - ${esc(n.agenda_date)}</h2><p>${esc(n.doctor_name)}</p>${agenda(n)}`,\n               `<h2>Your agenda - ${esc(n.agenda_date)}</h2><p>${esc(n.doctor_name)}</p>${agenda(n)}`) }),\n};\n\n// manage_token is used only inside the html link; it is never passed on as a field\nreturn $input.all().map(({ json: n }) => {\n  const build = T[n.notification_type];\n  const mail = build ? build(n) : { subject: 'Clinic notification', html: wrap('<p>إشعار</p>', '<p>Notification</p>') };\n  return { json: { notification_id: n.notification_id, notification_type: n.notification_type, to: n.recipient,\n                   subject: mail.subject, html: mail.html } };\n});"
+      },
+      "id": "41d4ff48-62c8-4aee-97b8-998c56ab9155",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "Clinic Booking <YOUR_EMAIL@gmail.com>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e4832cb4-271a-433e-979e-b9bfa7d18160",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "name": "Clinic SMTP"
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update notifications\nset status = 'sent', sent_at = now(), updated_at = now()\nwhere notification_id = $1::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Email').item.json.notification_id ] }}"
+        }
+      },
+      "id": "29bc6fb1-4ae6-4132-8f83-1efbf3074b64",
+      "name": "Mark Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        980,
+        -80
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update notifications\nset attempts = attempts + 1,\n    last_error = $2,\n    status = case when attempts + 1 >= 3 then 'failed' else 'pending' end,\n    scheduled_for = now() + interval '2 minutes',\n    updated_at = now()\nwhere notification_id = $1::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Email').item.json.notification_id, String($json.error?.message ?? $json.error ?? 'send failed').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g, '[email]').slice(0, 200) ] }}"
+        }
+      },
+      "id": "4c709478-b56b-407c-97cf-3ede9430ea62",
+      "name": "Mark Failed or Retry",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        980,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Claim and Read Outbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim and Read Outbox": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Failed or Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo",
+    "executionTimeout": 120,
+    "saveDataErrorExecution": "all"
+  }
+}

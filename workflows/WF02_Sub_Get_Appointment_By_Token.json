@@ -1,0 +1,84 @@
+{
+  "name": "WF02_Sub_Get_Appointment_By_Token",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "66c63863-86b5-43dc-92d8-8b3a3807ba7e",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select a.appointment_id, a.status, a.doctor_id, d.doctor_name, d.specialty,\n       a.start_at, a.end_at, p.full_name as patient_name\nfrom appointments a\njoin doctors d on d.doctor_id = a.doctor_id\njoin patients p on p.patient_id = a.patient_id\nwhere a.manage_token = $1\n  and a.start_at > now() - interval '7 days'; -- old links stop returning data",
+        "options": {
+          "queryReplacement": "={{ [ String($json.manage_token ?? '') ] }}"
+        }
+      },
+      "id": "e64204c1-2f3a-4bdf-8837-c4df8470440d",
+      "name": "Find Appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// manage_token must never be returned\nconst row = $input.first().json;\nif (!row.appointment_id) {\n  return [{ json: { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Appointment not found.' } } }];\n}\nconst cairo = v => DateTime.fromJSDate(new Date(v)).setZone('Africa/Cairo').toISO({ suppressMilliseconds: true });\nreturn [{ json: { success: true, error: null, data: {\n  appointment_id: row.appointment_id, status: row.status, doctor_id: row.doctor_id,\n  doctor_name: row.doctor_name, specialty: row.specialty,\n  start_at: cairo(row.start_at), end_at: cairo(row.end_at), patient_name: row.patient_name\n} } }];"
+      },
+      "id": "7eabdc55-87e0-430b-a918-b492791f2a12",
+      "name": "Build Appointment Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Find Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appointment": {
+      "main": [
+        [
+          {
+            "node": "Build Appointment Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "active": false
+}

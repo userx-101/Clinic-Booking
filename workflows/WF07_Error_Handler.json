@@ -1,0 +1,112 @@
+{
+  "name": "WF07_Error_Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "efd62cb2-8c88-43d7-8bb5-30058bcb2df0",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// strip anything sensitive before we log or send\nconst e = $input.first().json;\nconst exec = e.execution || {};\nconst wf = e.workflow || {};\nconst scrub = s => String(s ?? '')\n  .replace(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g, '[email]')\n  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[uuid]')\n  .replace(/\\b[A-Za-z0-9]{32}\\b/g, '[token]')\n  .replace(/\\+?\\d[\\d\\s-]{8,}\\d/g, '[phone]')\n  .replace(/[<>&]/g, ' ')\n  .slice(0, 300);\nreturn [{ json: {\n  workflow_name: String(wf.name || 'unknown'),\n  node_name: String(exec.lastNodeExecuted || 'unknown'),\n  error_message: scrub(exec.error && exec.error.message),\n  execution_id: String(exec.id ?? ''),\n  context: { workflow_id: wf.id ?? null, mode: exec.mode ?? null },\n} }];"
+      },
+      "id": "85cb721a-0cac-4c91-8969-161d77a531c7",
+      "name": "Extract Safe Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into error_log (workflow_name, node_name, error_message, execution_id, context)\nvalues ($1, $2, $3, $4, $5::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [ $json.workflow_name, $json.node_name, $json.error_message, $json.execution_id, JSON.stringify($json.context) ] }}"
+        }
+      },
+      "id": "2893e9ef-eb7d-43bb-802a-f864c69da2b3",
+      "name": "Save to error_log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        500,
+        -80
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "REPLACE_WITH_GROUP_CHAT_ID",
+        "text": "=🚨 Clinic error\nWorkflow: {{ $json.workflow_name }}\nNode: {{ $json.node_name }}\nMessage: {{ $json.error_message }}\nExecution: {{ $json.execution_id }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "5c5a8f3b-5bc4-4856-bf8d-ca73f883a565",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        500,
+        100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Clinic Telegram"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "1bde1017-961b-486d-8955-1eff6ce7c72a"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Safe Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Safe Error": {
+      "main": [
+        [
+          {
+            "node": "Save to error_log",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo",
+    "executionTimeout": 120,
+    "saveDataErrorExecution": "all"
+  }
+}

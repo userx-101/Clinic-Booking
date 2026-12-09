@@ -1,0 +1,208 @@
+{
+  "name": "WF03_Availability",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "ee18e8d3-0613-4c4c-80f4-c8392b4069eb",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const i = $input.first().json;\nconst id = Number(i.doctor_id);\nconst limit = Math.min(Math.max(parseInt(i.limit ?? 10, 10) || 10, 1), 50);\nreturn [{ json: { doctor_id: Number.isInteger(id) && id > 0 ? id : null, date: String(i.date), limit } }];"
+      },
+      "id": "57264df2-8529-4ae7-9d6e-8ae4fcea4586",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select doctor_id, doctor_name, specialty, consultation_duration_minutes\nfrom doctors\nwhere doctor_id = $1::integer and is_active;",
+        "options": {
+          "queryReplacement": "={{ [ $json.doctor_id ] }}"
+        }
+      },
+      "id": "b42d5094-f3a2-4c1f-8a07-7a14d08fa506",
+      "name": "Get Doctor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "16095b73-766d-468c-8f83-a90f5091302c",
+              "leftValue": "={{ !!$json.doctor_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "02ba7fc9-3d4d-46e7-b321-e256a034dfe0",
+      "name": "Doctor Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with d as (\n  select $2::date as day\n), windows as (\n  select ((d.day + s.start_time) at time zone 'Africa/Cairo') as w_start,\n         ((d.day + s.end_time)   at time zone 'Africa/Cairo') as w_end,\n         doc.consultation_duration_minutes as dur\n  from d\n  join doctors doc on doc.doctor_id = $1::integer and doc.is_active\n  join doctor_schedules s on s.doctor_id = doc.doctor_id and s.is_available\n                         and s.day_of_week = extract(dow from d.day)::int\n), slots as (\n  select g as start_at, g + make_interval(mins => w.dur) as end_at\n  from windows w\n  cross join lateral generate_series(w.w_start, w.w_end - make_interval(mins => w.dur),\n                                     make_interval(mins => w.dur)) as g\n)\nselect s.start_at, s.end_at\nfrom slots s\nwhere s.start_at > now()\n  and not exists (select 1 from appointments a\n                  where a.doctor_id = $1::integer and a.status = 'confirmed'\n                    and tstzrange(a.start_at, a.end_at, '[)') && tstzrange(s.start_at, s.end_at, '[)'))\n  and not exists (select 1 from doctor_time_off t\n                  where t.doctor_id = $1::integer\n                    and tstzrange(t.start_at, t.end_at, '[)') && tstzrange(s.start_at, s.end_at, '[)'))\norder by s.start_at\nlimit $3::integer;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Input').first().json.doctor_id, $('Normalize Input').first().json.date, $('Normalize Input').first().json.limit ] }}"
+        }
+      },
+      "id": "1c1fcda3-489f-450b-9b92-1dd8388c27e8",
+      "name": "Get Free Slots",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        -80
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Clinic Postgres"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nif (rows.some(r => r.error)) {\n  return [{ json: { success: false, data: null, error: { code: 'DATABASE_ERROR', message: 'Could not read availability.' } } }];\n}\nconst doc = $('Get Doctor').first().json;\nconst input = $('Normalize Input').first().json;\nconst cairo = v => DateTime.fromJSDate(new Date(v)).setZone('Africa/Cairo').toISO({ suppressMilliseconds: true });\nconst slots = rows.filter(r => r.start_at).map(r => ({ start_at: cairo(r.start_at), end_at: cairo(r.end_at) }));\nreturn [{ json: { success: true, error: null, data: {\n  doctor: { doctor_id: doc.doctor_id, doctor_name: doc.doctor_name, specialty: doc.specialty,\n            consultation_duration_minutes: doc.consultation_duration_minutes },\n  date: input.date, timezone: 'Africa/Cairo', slots,\n} } }];"
+      },
+      "id": "35396c16-cce3-44ee-be36-6dd3b04fa9d8",
+      "name": "Build Availability Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Doctor not found or not active.' } } }];"
+      },
+      "id": "2bec5c65-bf2d-4857-96ef-22a6199a4140",
+      "name": "Build Not Found Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Get Doctor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Doctor": {
+      "main": [
+        [
+          {
+            "node": "Doctor Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Doctor Found?": {
+      "main": [
+        [
+          {
+            "node": "Get Free Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Not Found Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Free Slots": {
+      "main": [
+        [
+          {
+            "node": "Build Availability Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo",
+    "executionTimeout": 120,
+    "saveDataErrorExecution": "all"
+  }
+}

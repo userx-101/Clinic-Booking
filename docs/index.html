@@ -283,7 +283,7 @@ function render(){
 $("#lang").onclick=()=>{lang=lang==="en"?"ar":"en";render()};
 $("#formLink").href=CFG.FORM_URL||"#";$("#formLink").hidden=!CFG.FORM_URL;
 $("#watch").onclick=()=>{const u=CFG.VIDEO_URL;if(!u)return;
-  $("#player").innerHTML=/\.(mp4|webm)(\?|$)/i.test(u)?'<video controls autoplay></video>':'<iframe allowfullscreen allow="autoplay;encrypted-media"></iframe>';
+  $("#player").innerHTML=/\.(mp4|webm)(\?|$)/i.test(u)?'<video controls autoplay></video>':'<iframe title="Demo video" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture"></iframe>';
   $("#player").firstChild.src=u;$("#dlg").showModal()};
 $("#close").onclick=()=>$("#dlg").close();
 $("#dlg").addEventListener("close",()=>$("#player").innerHTML="");

@@ -1,4 +1,4 @@
-# Clinic Booking System Management
+# Clinic Booking Management System
 
 A clinic appointment system built with **n8n** and **PostgreSQL (Supabase)**, with a bilingual (Arabic / English) website on GitHub Pages. Patients pick a doctor, see the **real free time slots**, book, and later reschedule or cancel with the booking code from their email. The system sends confirmation emails and reminders, syncs with Google Calendar, and reports errors to Telegram.
 

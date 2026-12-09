@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic booking, automated</title>
+<meta name="description" content="A clinic booking system built with n8n and PostgreSQL: live availability, no double booking, bilingual emails and reminders.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Readex+Pro:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#12233f;--mute:#5a6b85;--paper:#f6f8fb;--card:#fff;--line:#dbe3ee;--blue:#2563eb;--onb:#fff;--mint:#17a88a;--coral:#d9503f;--tint:#e8efff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--ink:#e9eef8;--mute:#9fb0cb;--paper:#0e1a2e;--card:#15253f;--line:#27395a;--blue:#6b97ff;--onb:#0e1a2e;--mint:#3ccfb0;--coral:#ff7b6a;--tint:#1b3260;color-scheme:dark}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.6 "Readex Pro",system-ui,sans-serif}
+h1,h2,h3{font-family:"Bricolage Grotesque","Readex Pro",system-ui,sans-serif;line-height:1.1;margin:0}
+[dir=rtl] h1,[dir=rtl] h2,[dir=rtl] h3{font-family:"Readex Pro",sans-serif;line-height:1.35}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:18px 0;gap:10px}
+.brand{font:800 20px "Bricolage Grotesque","Readex Pro";letter-spacing:-.02em}
+nav div{display:flex;gap:10px}
+button,.btn{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 16px;text-decoration:none;display:inline-block}
+.btn.p{background:var(--blue);border-color:var(--blue);color:var(--onb);font-weight:600;padding:12px 22px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center;padding:28px 0 64px}
+h1{font-size:clamp(2.1rem,4.6vw,3.5rem);font-weight:800;letter-spacing:-.03em}
+.lead{color:var(--mute);max-width:44ch;margin:16px 0 22px}
+.cap{border-inline-start:3px solid var(--blue);padding:4px 16px;margin:24px 0 16px;min-height:112px}
+.cap small{color:var(--mute)}.cap h3{font-size:1.25rem;margin:2px 0 6px}.cap p{margin:0;color:var(--mute)}
+.ctl{display:flex;gap:10px;flex-wrap:wrap}
+/* dial */
+.dial{position:relative;width:min(100%,460px);aspect-ratio:1;margin:auto;outline-offset:6px;border-radius:50%}
+.dial svg{position:absolute;inset:0;width:100%;height:100%}
+.trk{fill:none;stroke:var(--line);stroke-width:.8}
+.arc{fill:none;stroke:var(--mint);stroke-width:1.4;stroke-linecap:round;transition:stroke-dasharray .5s}
+.hand{position:absolute;left:50%;top:50%;width:41%;height:2px;background:var(--blue);transform-origin:0 50%;transition:transform .5s;opacity:.55}
+.nodes{position:absolute;inset:0}
+.node{position:absolute;width:38px;height:38px;padding:0;border-radius:50%;transform:translate(-50%,-50%);font-weight:600;font-size:.9rem;display:grid;place-items:center;background:var(--card)}
+.node.seen{border-color:var(--mint);color:var(--mint)}
+.node.on{background:var(--blue);border-color:var(--blue);color:var(--onb)}
+.node.hot{background:var(--coral);border-color:var(--coral);color:#fff}
+.nudge .node.n1{animation:pl 1.4s ease-in-out 1s 3}
+@keyframes pl{50%{box-shadow:0 0 0 8px var(--tint)}}
+.phone{position:absolute;left:50%;top:50%;width:47%;height:61%;transform:translate(-50%,-50%);background:var(--card);border:2px solid var(--ink);border-radius:22px;padding:12px 10px;overflow:hidden;font-size:11.5px;line-height:1.4;touch-action:pan-y}
+.phone h4{margin:0 0 8px;font-size:12.5px}
+.row{display:flex;justify-content:space-between;gap:6px;margin:3px 0;align-items:center}
+.strip,.gr{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
+.c{padding:3px 6px;border:1px solid var(--mint);color:var(--mint);border-radius:7px;font-variant-numeric:tabular-nums;background:none;font-size:11px}
+.c.t{background:var(--coral);border-color:var(--coral);color:#fff;text-decoration:line-through}
+.c.sel{background:var(--blue);border-color:var(--blue);color:var(--onb)}
+.c.pu{animation:pl 1.2s ease-in-out 3}
+.mini{padding:6px 8px;border:1px solid var(--line);border-radius:9px;margin:4px 0}
+.mini b{display:block}.mut{color:var(--mute)}
+.pb{width:100%;margin-top:6px;padding:6px;font-size:11.5px;background:var(--blue);color:var(--onb);border-color:var(--blue)}
+.pb.g{background:none;color:var(--ink);border-color:var(--line)}
+.warn{color:var(--coral);font-weight:600;margin:4px 0}
+[hidden]{display:none!important}
+#live{padding:0 22px 22px;width:min(520px,94vw)}#live label{display:block;margin:12px 0 4px;color:var(--mute);font-size:.9rem}
+#live input,#live select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit}
+#live .c{font-size:14px;padding:6px 10px;cursor:pointer}#live .btn{margin-top:8px;width:100%}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+section{padding:56px 0;border-top:1px solid var(--line)}
+section h2{font-size:clamp(1.6rem,3vw,2.2rem);margin-bottom:24px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px}
+.opt h3{margin-bottom:8px}.opt p{color:var(--mute);margin:0 0 18px}
+.opt .r{display:flex;gap:10px;flex-wrap:wrap}
+.hood{padding:30px 0;border-top:1px solid var(--line);color:var(--mute);font-size:.92rem}
+.hood b{color:var(--ink)}
+dialog{border:0;border-radius:16px;padding:0;width:min(820px,94vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog .h{display:flex;justify-content:flex-end;padding:10px}
+dialog iframe,dialog video{width:100%;aspect-ratio:16/9;border:0;display:block;background:#000}
+footer{padding:22px 0 34px;color:var(--mute);font-size:.88rem}
+@media(max-width:760px){
+ .hero{display:flex;flex-direction:column}.opts{grid-template-columns:1fr}.hero>div:first-child{display:contents}.hero h1{order:1}.hero .lead{order:2;margin:0}.dial{order:3}.cap{order:4;margin:0}.ctl{order:5}
+ .hero{gap:18px}
+ .dial{aspect-ratio:auto;display:flex;flex-direction:column;gap:14px;align-items:center;border-radius:0}
+ .dial svg,.hand{display:none}
+ .nodes{position:static;order:1;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+ .node{position:static!important;transform:none;width:34px;height:34px}
+ .phone{position:static;transform:none;order:2;width:min(100%,270px);height:300px}
+}
+</style>
+</head>
+<body>
+<script>
+/* ========= SETTINGS: edit this block only ========= */
+const CFG = {
+  API: "https://clinic-proxy.abdallahahmedhamdy101.workers.dev",      // base URL of your API, e.g. https://your-proxy.workers.dev (empty = sample mode)
+  KEY: "",      // leave EMPTY: anything here is public. Use a proxy that adds the key instead
+  CREDIT: "Automate & Elevate Team",   // e.g. "Built by YOUR NAME, 2026 capstone"
+  CLINIC_NAME: "Automate & Elevate Clinic",
+  VIDEO_URL: "",                                           // YouTube/Vimeo embed link or .mp4; empty = "coming soon"
+  FORM_URL: "https://enclosure-dad-suitcase.ngrok-free.dev/webhook/clinic-book",   // n8n booking form
+  REPO_URL: "https://github.com/userx-101/Clinic-Booking"                                             // optional link to the README / repository
+};
+</script>
+<div class="wrap">
+<nav>
+  <div class="brand" id="brand"></div>
+  <div><a class="btn p" href="#demo" data-i="req"></a><button id="lang" aria-label="Language">عربي</button></div>
+</nav>
+
+<header class="hero">
+  <div>
+    <h1 data-i="h1"></h1>
+    <p class="lead" data-i="lead"></p>
+    <div class="cap" aria-live="polite"><small id="cs"></small><h3 id="ct"></h3><p id="cp"></p></div>
+    <div class="ctl"><button id="bk" data-i="back"></button><button class="btn p" id="nx"></button></div>
+  </div>
+  <div class="dial nudge" id="dial" tabindex="0" role="group" aria-label="Mona's story">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="trk" cx="50" cy="50" r="42"/><circle class="arc" id="arc" cx="50" cy="50" r="42" pathLength="100" transform="rotate(-90 50 50)" stroke-dasharray="0 100"/></svg>
+    <div class="hand" id="hand"></div>
+    <div class="nodes" id="nodes"></div>
+    <div class="phone" id="phone"></div>
+  </div>
+</header>
+
+<section id="demo">
+  <h2 data-i="demoT"></h2>
+  <div class="opts">
+    <div class="opt"><h3 data-i="o1t"></h3><p data-i="o1"></p><div class="r"><button class="btn p" id="watch"></button></div></div>
+    <div class="opt"><h3 data-i="o2t"></h3><p data-i="o2"></p>
+      <div class="r"><button class="btn p" id="tryLive" data-i="tryLive"></button> <a class="btn" id="formLink" target="_blank" rel="noopener" data-i="form"></a></div></div>
+  </div>
+</section>
+
+<div class="hood"><b data-i="hT"></b> <span data-i="hP"></span> <a id="repo" href="#" target="_blank" rel="noopener" data-i="hL" hidden></a></div>
+<footer id="foot"></footer>
+</div>
+<dialog id="live"><div class="h"><button type="button" id="lclose" data-i="close"></button></div>
+<form id="lf" novalidate><h3 data-i="tryLive"></h3><p class="mut" id="lmode"></p>
+<label for="ldoc" data-i="lDoc"></label><select id="ldoc"></select>
+<label for="ld" data-i="lDate"></label><input type="date" id="ld">
+<label data-i="lSlot"></label><div class="gr" id="lg"></div>
+<label for="ln" data-i="lName"></label><input id="ln" autocomplete="name">
+<label for="lp" data-i="lPhone"></label><input id="lp" type="tel" dir="ltr" placeholder="01001234567">
+<label for="le" data-i="lEmail"></label><input id="le" type="email" dir="ltr">
+<p class="warn" id="lmsg" aria-live="polite"></p><button class="btn p" data-i="book"></button></form></dialog>
+<dialog id="dlg"><div class="h"><button id="close" data-i="close"></button></div><div id="player"></div></dialog>
+
+<script>
+const L={en:{
+req:"Request a demo",h1:"One patient. One booking. Start to finish.",
+lead:"Follow Mona through a single appointment, from finding a doctor to the reminder the day before. Tap the clock to move through her story.",
+back:"Back",next:"Next",step:"Step",
+c0t:"Mona needs a skin specialist",c0:"She opens the clinic's page. Every specialty shows its real free times.",
+c1t:"She picks a doctor",c1:"Each doctor has a specialty and a visit length.",
+c2t:"She sees what is free",c2:"Taken times are crossed out, so she only taps what is open.",
+c3t:"Someone is faster",c3:"Tap Book 17:00. Another patient just took it, and the nearest free times are offered at once.",
+c4t:"Confirmed in two languages",c4:"An email arrives in Arabic and English with a private link.",
+c5t:"A reminder the day before",c5:"No calls from reception, and fewer missed visits.",
+c6t:"Plans change",c6:"The private link lets her reschedule or cancel herself.",
+c7t:"Meanwhile at the clinic",c7:"The doctor gets a 7:00 agenda, and the visit appears in Google Calendar.",
+sp:["Dermatology","Pediatrics","Dentistry"],mn:"min",bookT:"Book 17:00",gone:"Just taken. Nearest free times:",
+conf:"Appointment confirmed",dr:"Doctor",tm:"Time (Cairo)",man:"Reschedule or cancel",
+rem:"Reminder: tomorrow 17:30 with Dr. Karim Nabil",rs:"Choose a new time",cn:"Cancel appointment",
+ag:"Today's agenda",cal:"Added to Google Calendar",pk:"Choose a doctor",tms:"Free times",
+demoT:"See it in action",o1t:"Watch the walkthrough",o1:"A short video showing booking, rescheduling, emails and the alerts behind the scenes.",watch:"Watch the video",soon:"Video coming soon",
+o2t:"Try it yourself",o2:"Open the real booking form and book a test appointment. All data is fake.",tryLive:"Try it here",form:"Open the booking form",
+lDoc:"Doctor",lDate:"Date",lSlot:"Times (Cairo)",free:"Free",tk:"Taken",lName:"Full name",lPhone:"Phone",lEmail:"Email",book:"Book appointment",close:"Close",
+pick:"Pick a doctor, a date and a free time first.",fill:"Enter your name, a valid Egyptian phone number and an email.",none:"No free times on this date. Try another day.",loading:"Loading…",
+okMsg:"Booked. Appointment #",dup:"This request was already booked. Appointment #",mailNote:" A confirmation email is on its way.",
+taken:"That time was just taken. Pick one of these instead:",live:"Connected to the live workflows.",mock:"Sample mode: the workflows could not be reached, so this runs on example data.",
+err:"Something went wrong. Please try again.",rate:"Too many bookings for this phone number. Try later.",past:"That time has passed. Pick a later one.",
+hT:"Under the hood:",hP:"n8n workflows, PostgreSQL with an exclusion constraint that blocks overlaps, 5 API endpoints and 7 workflows.",hL:"Read the README",
+foot:"All data shown in the demo is fake test data."},
+ar:{
+req:"شاهد العرض التجريبي",h1:"مريضة واحدة. حجز واحد. من البداية للنهاية.",
+lead:"تابع قصة منى مع موعد واحد، من اختيار الطبيب إلى تذكير اليوم السابق. اضغط على الساعة لتنتقل بين الخطوات.",
+back:"السابق",next:"التالي",step:"الخطوة",
+c0t:"منى تبحث عن طبيب جلدية",c0:"تفتح صفحة العيادة، وترى لكل تخصص المواعيد المتاحة فعلًا.",
+c1t:"تختار الطبيب",c1:"لكل طبيب تخصص ومدة معروفة للكشف.",
+c2t:"ترى المواعيد المتاحة",c2:"المواعيد المحجوزة عليها خط، فتختار من المتاح فقط.",
+c3t:"شخص آخر سبقها",c3:"اضغط «احجز 17:00». مريض آخر حجزه قبل لحظات، فتظهر لها أقرب المواعيد المتاحة فورًا.",
+c4t:"تأكيد بلغتين",c4:"تصلها رسالة بالعربية والإنجليزية فيها رابط خاص بها.",
+c5t:"تذكير قبل الموعد بيوم",c5:"لا حاجة لاتصال من الاستقبال، وعدد أقل من المواعيد الضائعة.",
+c6t:"الظروف تتغير",c6:"من الرابط الخاص تستطيع تغيير موعدها أو إلغاءه بنفسها.",
+c7t:"وفي العيادة في الوقت نفسه",c7:"يصل الطبيب جدول اليوم الساعة 7:00، ويظهر الموعد في تقويم جوجل.",
+sp:["الجلدية","الأطفال","الأسنان"],mn:"د",bookT:"احجز 17:00",gone:"تم حجزه قبل لحظات. أقرب المواعيد المتاحة:",
+conf:"تم تأكيد حجزك",dr:"الطبيب",tm:"الموعد (توقيت القاهرة)",man:"تغيير الموعد أو إلغاؤه",
+rem:"تذكير: موعدك غدًا الساعة 17:30 مع د. كريم نبيل",rs:"اختيار موعد جديد",cn:"إلغاء الموعد",
+ag:"جدول اليوم",cal:"تمت الإضافة إلى تقويم جوجل",pk:"اختر الطبيب",tms:"المواعيد المتاحة",
+demoT:"شاهده وهو يعمل",o1t:"شاهد الشرح",o1:"فيديو قصير يعرض الحجز والتعديل والرسائل والتنبيهات خلف الكواليس.",watch:"شاهد الفيديو",soon:"الفيديو قريبًا",
+o2t:"جرّبه بنفسك",o2:"افتح نموذج الحجز الفعلي واحجز موعدًا تجريبيًا. كل البيانات وهمية.",tryLive:"جرّب هنا",form:"افتح نموذج الحجز",
+lDoc:"الطبيب",lDate:"التاريخ",lSlot:"المواعيد (توقيت القاهرة)",free:"متاح",tk:"محجوز",lName:"الاسم الكامل",lPhone:"رقم الموبايل",lEmail:"البريد الإلكتروني",book:"احجز الموعد",close:"إغلاق",
+pick:"اختر الطبيب والتاريخ وموعدًا متاحًا أولًا.",fill:"اكتب اسمك ورقم موبايل مصريًا صحيحًا وبريدًا إلكترونيًا.",none:"لا توجد مواعيد متاحة في هذا اليوم. جرّب يومًا آخر.",loading:"جارٍ التحميل…",
+okMsg:"تم الحجز. رقم الموعد ",dup:"تم حجز هذا الطلب من قبل. رقم الموعد ",mailNote:" ستصلك رسالة التأكيد خلال دقيقة.",
+taken:"هذا الموعد لم يعد متاحًا. اختر أحد هذه المواعيد:",live:"متصل بالنظام الفعلي.",mock:"وضع تجريبي: تعذّر الاتصال بالنظام، فيعمل الآن ببيانات نموذجية.",
+err:"حدث خطأ. حاول مرة أخرى.",rate:"وصل هذا الرقم إلى الحد الأقصى من الحجوزات. حاول لاحقًا.",past:"هذا الموعد مضى. اختر موعدًا لاحقًا.",
+hT:"خلف الكواليس:",hP:"سير عمل على n8n، وقاعدة بيانات PostgreSQL تمنع تداخل المواعيد، مع 5 واجهات API و7 سير عمل.",hL:"اقرأ ملف README",
+foot:"كل البيانات في العرض التجريبي وهمية."}};
+
+let lang="en",cur=0,seen=new Set([0]),taken=false;
+const $=s=>document.querySelector(s),t=k=>L[lang][k]!==undefined?L[lang][k]:k;
+
+/* ===== story dial ===== */
+const ch=(x,c="")=>`<span class="c ${c}">${x}</span>`;
+const strip=a=>`<div class="strip">${a.map(([x,c])=>ch(x,c)).join("")}</div>`;
+const SCR=[
+()=>`<h4>${CFG.CLINIC_NAME}</h4>`+
+  t("sp").map((s,i)=>`<div class="mut">${s}</div>`+strip([["16:00",i==0?"t":""],["16:30",""],["17:00",i==1?"t":""],["17:30",""],["18:00",""]])).join(""),
+()=>`<h4>${t("pk")}</h4>`+[["Dr. Karim Nabil",0,30],["Dr. Omar Fathy",1,30],["Dr. Mariam Adel",2,45]].map(([n,s,m],i)=>`<div class="mini"${i==0?' style="border-color:var(--blue)"':""}><b>${n}</b><span class="mut">${t("sp")[s]} · ${m} ${t("mn")}</span></div>`).join(""),
+()=>`<h4>${t("tms")}</h4><div class="gr">${["16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30"].map((x,i)=>ch(x,[0,1,4,6].includes(i)?"t":i==2?"sel":"")).join("")}</div>`,
+()=>`<h4>${t("tms")}</h4><div class="gr" id="g4">${["16:00","16:30","17:00","17:30","18:00","18:30"].map(x=>ch(x,taken?(x=="17:00"?"t":(x=="17:30"||x=="18:00")?"pu":""):(x=="17:00"?"sel":""))).join("")}</div>`+(taken?`<div class="warn">${t("gone")}</div>`:`<button class="pb" id="pb">${t("bookT")}</button>`),
+()=>`<h4>${t("conf")}</h4><div class="mini"><b>${t("dr")}</b>Dr. Karim Nabil</div><div class="mini"><b>${t("tm")}</b>2026-12-17 17:30</div><div class="mut" style="text-decoration:underline">${t("man")}</div>`,
+()=>`<div class="mini" style="margin-top:30px"><b>${CFG.CLINIC_NAME}</b>${t("rem")}</div>`,
+()=>`<h4>${t("man")}</h4><div class="mini"><b>Dr. Karim Nabil</b>17:30</div><button class="pb">${t("rs")}</button><button class="pb g">${t("cn")}</button>`,
+()=>`<h4>${t("ag")} · 07:00</h4>`+["16:00 Hana S.","17:00 Youssef T.","17:30 Mona A."].map(x=>`<div class="mini">${x}</div>`).join("")+`<div class="warn" style="color:var(--mint)">${t("cal")}</div>`
+];
+function buildNodes(){
+  $("#nodes").innerHTML=SCR.map((_,i)=>{const a=(-90+i*45)*Math.PI/180;
+    return `<button class="node n${i}" data-i="${i}" style="left:${50+42*Math.cos(a)}%;top:${50+42*Math.sin(a)}%" aria-label="${t("step")} ${i+1}">${i+1}</button>`}).join("");
+  document.querySelectorAll(".node").forEach(n=>n.onclick=()=>go(+n.dataset.i));
+}
+function go(i){
+  i=Math.max(0,Math.min(7,i));if(i!==cur&&cur===3)taken=false;
+  cur=i;seen.add(i);$("#dial").classList.remove("nudge");
+  $("#phone").innerHTML=SCR[i]();
+  const pb=$("#pb");if(pb)pb.onclick=()=>{taken=true;go(3);$(".node.n3").classList.add("hot")};
+  document.querySelectorAll(".node").forEach((n,k)=>{n.classList.toggle("on",k===i);n.classList.toggle("seen",seen.has(k)&&k!==i);if(k!==3||!taken)n.classList.remove("hot");n.setAttribute("aria-current",k===i)});
+  if(taken&&i===3)$(".node.n3").classList.add("hot");
+  $("#arc").setAttribute("stroke-dasharray",`${Math.max(i,0)/8*100} 100`);
+  $("#hand").style.transform=`rotate(${-90+i*45}deg)`;
+  $("#cs").textContent=`${t("step")} ${i+1} / 8`;$("#ct").textContent=t("c"+i+"t");$("#cp").textContent=t("c"+i);
+  $("#bk").disabled=i===0;$("#nx").textContent=i===7?t("req"):t("next");
+}
+$("#bk").onclick=()=>go(cur-1);
+$("#nx").onclick=()=>cur===7?location.hash="#demo":go(cur+1);
+const dir=()=>lang==="ar"?-1:1;
+$("#dial").addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(cur+dir());if(e.key==="ArrowLeft")go(cur-dir())});
+let sx=0;$("#phone").addEventListener("touchstart",e=>sx=e.touches[0].clientX,{passive:true});
+$("#phone").addEventListener("touchend",e=>{const d=e.changedTouches[0].clientX-sx;if(Math.abs(d)>45)go(cur+(d<0?1:-1)*dir())});
+
+/* ===== language + video ===== */
+function render(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  document.title=CFG.CLINIC_NAME;$("#brand").textContent=CFG.CLINIC_NAME;
+  document.querySelectorAll("[data-i]").forEach(e=>{const v=L[lang][e.dataset.i];if(v!==undefined)e.textContent=v});
+  $("#lang").textContent=lang==="ar"?"English":"عربي";
+  $("#foot").textContent=CFG.CLINIC_NAME+" — "+t("foot")+(CFG.CREDIT?" · "+CFG.CREDIT:"");
+  $("#watch").textContent=CFG.VIDEO_URL?t("watch"):t("soon");
+  const r=$("#repo");if(CFG.REPO_URL){r.href=CFG.REPO_URL;r.hidden=false}
+  buildNodes();go(cur);
+}
+$("#lang").onclick=()=>{lang=lang==="en"?"ar":"en";render()};
+$("#formLink").href=CFG.FORM_URL||"#";$("#formLink").hidden=!CFG.FORM_URL;
+$("#watch").onclick=()=>{const u=CFG.VIDEO_URL;if(!u)return;
+  $("#player").innerHTML=/\.(mp4|webm)(\?|$)/i.test(u)?'<video controls autoplay></video>':'<iframe allowfullscreen allow="autoplay;encrypted-media"></iframe>';
+  $("#player").firstChild.src=u;$("#dlg").showModal()};
+$("#close").onclick=()=>$("#dlg").close();
+$("#dlg").addEventListener("close",()=>$("#player").innerHTML="");
+
+/* ===== live booking panel (falls back to sample data if the API is unreachable) ===== */
+const API=(CFG.API||"").replace(/\/$/,""),$$=s=>document.querySelector(s);
+let mock=!API,sl=null,sk=crypto.randomUUID();
+const MD=[{doctor_id:3,doctor_name:"Dr. Karim Nabil",specialty:"Dermatology",consultation_duration_minutes:30},{doctor_id:2,doctor_name:"Dr. Omar Fathy",specialty:"Pediatrics",consultation_duration_minutes:30},{doctor_id:4,doctor_name:"Dr. Mariam Adel",specialty:"Dentistry",consultation_duration_minutes:45}];
+function sample(p){if(p.startsWith("/doctors"))return{success:true,data:{doctors:MD}};
+ if(p.startsWith("/availability"))return{success:true,data:{slots:["16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30"].map(x=>({start_at:$("#ld").value+"T"+x+":00+02:00"}))}};
+ return{success:true,data:{appointment_id:100+Math.floor(Math.random()*900),is_duplicate:false}}}
+async function call(p,o){if(!mock){try{const h={"Content-Type":"application/json"};if(CFG.KEY)h["X-Clinic-Key"]=CFG.KEY;return await(await fetch(API+p,{...o,headers:h})).json()}catch(e){mock=true}}return sample(p)}
+const lm=()=>$("#lmode").textContent=mock?t("mock"):t("live");
+async function ldocs(){const r=await call("/doctors");$("#ldoc").innerHTML=((r.data&&r.data.doctors)||[]).map(d=>`<option value="${d.doctor_id}">${d.doctor_name} · ${d.specialty} (${d.consultation_duration_minutes} ${t("mn")})</option>`).join("");lm();lslots()}
+async function lslots(){sl=null;const d=$("#ld").value;$("#lg").innerHTML="";if(!d)return;$("#lmsg").textContent=t("loading");const r=await call(`/availability?doctor_id=${$("#ldoc").value}&date=${d}&limit=50`);lm();const a=r.success?r.data.slots:[];$("#lmsg").textContent=a.length?"":t("none");lchips(a)}
+function lchips(a){$("#lg").innerHTML=a.map(x=>`<button type="button" class="c${x.start_at===sl?" sel":""}" data-s="${x.start_at}">${x.start_at.slice(11,16)}</button>`).join("");$("#lg").querySelectorAll("button").forEach(b=>b.onclick=()=>{sl=b.dataset.s;lchips(a)})}
+const norm=v=>{v=v.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[\s-]/g,"");return/^0\d{10}$/.test(v)?"+20"+v.slice(1):/^20\d{10}$/.test(v)?"+"+v:v};
+$("#tryLive").onclick=()=>{$("#ld").min=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});$("#live").showModal();ldocs()};
+$("#lclose").onclick=()=>$("#live").close();$("#ld").onchange=lslots;$("#ldoc").onchange=lslots;
+$("#lf").onsubmit=async e=>{e.preventDefault();const m=$("#lmsg"),ph=norm($("#lp").value),em=$("#le").value.trim(),nm=$("#ln").value.trim();
+ if(!sl){m.textContent=t("pick");return}if(nm.length<3||!/^\+20(10|11|12|15)\d{8}$/.test(ph)||!/^\S+@\S+\.\S+$/.test(em)){m.textContent=t("fill");return}
+ const r=await call("/appointments",{method:"POST",body:JSON.stringify({idempotency_key:sk,patient:{full_name:nm,phone:ph,email:em},doctor_id:+$("#ldoc").value,start_at:sl})});lm();
+ if(r.success){m.textContent=(r.data.is_duplicate?t("dup"):t("okMsg"))+r.data.appointment_id+(mock?"":t("mailNote"));sk=crypto.randomUUID();sl=null;return}
+ const c=r.error&&r.error.code,a=r.error&&r.error.details&&r.error.details.alternatives;
+ m.textContent=c=="SLOT_UNAVAILABLE"?t("taken"):c=="RATE_LIMITED"?t("rate"):c=="PAST_TIME"?t("past"):/VALIDATION/.test(c||"")?t("fill"):t("err");if(a&&a.length)lchips(a)};
+render();
+</script>
+</body>
+</html>

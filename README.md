@@ -203,12 +203,14 @@ Open `docs/index.html` and `docs/manage.html` and set `API` in the `CFG` block t
 
 **Automate & Elevate team**
 
-- AbdAllah Hamdy (Team Leader)
-- Mahmoud Saad
-- Omar Hadidi
-- Ahmed Shaheen
-- Seif aldeen Mohamed
-- Ahmed Hatem
+| # | Member | Role |
+|---|--------|------|
+| 1 | AbdAllah Hamdy | Team Leader |
+| 2 | Mahmoud Saad | Team Member |
+| 3 | Omar Hadidi | Team Member |
+| 4 | Ahmed Shaheen | Team Member |
+| 5 | Seif aldeen Mohamed | Team Member |
+| 6 | Ahmed Hatem | Team Member |
 
 ## License
 

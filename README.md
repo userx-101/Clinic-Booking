@@ -206,10 +206,10 @@ Open `docs/index.html` and `docs/manage.html` and set `API` in the `CFG` block t
 | # | Member | Role |
 |---|--------|------|
 | 1 | AbdAllah Hamdy | Team Leader |
-| 2 | Mahmoud Saad | Team Member |
-| 3 | Omar Hadidi | Team Member |
-| 4 | Ahmed Shaheen | Team Member |
-| 5 | Seif aldeen Mohamed | Team Member |
+| 2 | Seif aldeen Mohamed | Team Member |
+| 3 | Mahmoud Saad | Team Member |
+| 4 | Omar Hadidi | Team Member |
+| 5 | Ahmed Shaheen | Team Member |
 | 6 | Ahmed Hatem | Team Member |
 
 ## License

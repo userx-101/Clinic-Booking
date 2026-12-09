@@ -7,7 +7,7 @@ The booking rules (no double booking, working hours, limits per phone number) li
 > Capstone project. All data in this repository and in the demo is fake test data.
 
 **Live site:** https://userx-101.github.io/Clinic-Booking/
-The booking backend runs on the author's machine (n8n, exposed through ngrok). When it is offline, the site switches to **sample mode** and says so.
+ When it is offline, the site switches to **sample mode** and says so.
 
 ---
 

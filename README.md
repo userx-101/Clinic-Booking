@@ -44,7 +44,7 @@ flowchart LR
     WF04 -.fire and forget.-> CAL[WF04 Sub Sync Calendar]
     DB --> OUT[notifications outbox]
     WF06[WF06 Reminders] --> OUT
-    OUT --> WF05[WF05 Notifications] --> MAIL[SMTP]
+    OUT --> WF05[WF05 Notifications] --> MAIL[Gmail API]
     ERR[WF07 Error Handler] --> DB
     ERR --> TG[Telegram]
 ```
@@ -65,7 +65,7 @@ flowchart LR
 
 ### Tech stack
 
-n8n (Docker) · PostgreSQL on Supabase · Cloudflare Workers · GitHub Pages · ngrok · SMTP (Gmail) · Google Calendar API · Telegram Bot API · Luxon for timezone handling (`Africa/Cairo`)
+n8n (Docker) · PostgreSQL on Supabase · Cloudflare Workers · GitHub Pages · ngrok · Gmail API (OAuth2) · Google Calendar API · Telegram Bot API · Luxon for timezone handling (`Africa/Cairo`)
 
 ---
 
@@ -148,7 +148,7 @@ Run n8n in Docker with `GENERIC_TIMEZONE=Africa/Cairo`, create the credentials b
 | Credential | Type |
 |------------|------|
 | Postgres (`n8n_user`) | Postgres, Supabase Session pooler |
-| SMTP | Gmail App Password |
+| Gmail | Gmail OAuth2 (Google Cloud client) |
 | Telegram | Bot token |
 | API key | Header Auth, header name `X-Clinic-Key` |
 | Google Calendar | OAuth2 (optional) |
